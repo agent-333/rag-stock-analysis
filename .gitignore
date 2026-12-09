@@ -221,3 +221,26 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# 프론트엔드 (Next.js / React)
+node_modules/
+.next/
+out/
+dist/
+build/
+.env.local
+.env*.local
+npm-debug.log*
+yarn-error.log*
+.vercel
+
+# RAG / 데이터
+data/raw/
+vectorstore/
+chroma_db/
+*.sqlite3
+
+# OS / 에디터
+.DS_Store
+.idea/
+.vscode/
