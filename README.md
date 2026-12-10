@@ -55,3 +55,5 @@ cp backend/.env.example backend/.env   # 본인 API 키 입력
 ## 📄 License
 
 [MIT](./LICENSE)
+
+Copyright (c) 2026 agent-333 4조 (김영환, 손용주, 손정헌, 박진호)
