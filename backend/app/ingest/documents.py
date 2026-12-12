@@ -90,7 +90,8 @@ def document_row(path: Path, category: str, meta: dict[str, dict]) -> dict | Non
 def pdf_text(path: Path) -> str:
     """PDF 전체 페이지의 글자를 뽑습니다."""
     with pymupdf.open(path) as doc:
-        return "\n".join(page.get_text() for page in doc)
+        # 일부 PDF 는 글자 사이에 NUL(0x00)이 섞여 나오는데, Postgres 글자 칸에는 넣을 수 없어 지움
+        return "\n".join(page.get_text() for page in doc).replace("\x00", "")
 
 
 def main() -> None:
