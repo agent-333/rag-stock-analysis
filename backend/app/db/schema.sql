@@ -46,11 +46,12 @@ create table if not exists chunks (
   doc_id       text not null references documents(doc_id) on delete cascade,
   chunk_idx    int  not null,
   content      text not null,             -- 원문 조각 (LLM에 그대로 보여줌)
-  fts_text     text not null,             -- Kiwi 형태소로 띄어 쓴 버전 (키워드 검색용)
-  fts          tsvector generated always as (to_tsvector('simple', fts_text)) stored,
   embedding    extensions.halfvec(1024),  -- BGE-M3 벡터 (의미 검색용)
   published_at date not null,
   category     text,
+  -- 키워드 검색 색인. 파이썬에서 Kiwi로 형태소를 뽑아 to_tsvector('simple', ...)로 넣음
+  -- (형태소 텍스트는 따로 저장하지 않음 → 용량 절약)
+  fts          tsvector not null,
   unique (doc_id, chunk_idx)
 );
 create index if not exists chunks_fts_idx on chunks using gin (fts);
