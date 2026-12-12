@@ -74,7 +74,9 @@ def _client() -> anthropic.Anthropic:
 def _system(as_of: str) -> str:
     return f"""너는 한국 증시 시황 리포트를 쓰는 애널리스트다. 오늘은 {as_of}이다.
 규칙:
-1. 숫자(지수, 등락률, 순매수 금액)는 [시장 스냅샷]에 있는 값만 쓴다. 새로 계산하거나 지어내지 않는다.
+1. 숫자(지수, 등락률, 순매수 금액, 금리·물가, 공시 건수)는 [시장 스냅샷]에 있는 값만 쓴다. 새로 계산하거나 지어내지 않는다.
+   금액은 1,234억원처럼 천 단위 쉼표를 넣고, 순매도는 '-' 대신 '순매도'라는 말로 쓴다.
+   flows 의 market 은 KOSPI·KOSDAQ 중 어느 시장 수급인지 뜻한다.
 2. 해석과 근거는 [참고 문서]에서만 가져오고, 쓴 문서의 doc_id를 sources에 넣는다. 목록에 없는 doc_id는 쓰지 않는다.
 3. {as_of} 이후의 일은 모른다. 학습으로 알고 있는 그 이후 정보는 쓰지 않는다.
 4. 문서 문장을 그대로 옮기지 말고 요약해서 쓴다.
@@ -99,7 +101,7 @@ def _ask(schema: type[BaseModel], as_of: str, prompt: str, effort: str) -> BaseM
 
 
 # ---------- 코드로 하는 검수 ----------
-NUM_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(%|%p|조|억|원|pt|bp)")
+NUM_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(%|%p|조|억|원|pt|bp|건)")
 
 
 def allowed_numbers(snapshot: dict) -> list[float]:
@@ -110,6 +112,8 @@ def allowed_numbers(snapshot: dict) -> list[float]:
     for f in snapshot["flows"]:
         for eok in (f["net_eok"], f["net_5d_eok"]):
             nums += [abs(eok), abs(eok) / 1e4]  # 억, 조
+    nums += [m["value"] for m in snapshot.get("macro", [])]
+    nums += list((snapshot.get("filings") or {}).get("counts", {}).values())
     return nums
 
 
