@@ -1,0 +1,120 @@
+-- 시황 리포트 RAG DB 설계 (docs/rag-report-design.md 4장)
+-- 적용 방법: Supabase 대시보드 → SQL Editor에 이 파일 전체를 붙여넣고 Run.
+-- 여러 번 실행해도 안전합니다 (if not exists / create or replace).
+
+create extension if not exists vector with schema extensions;
+
+-- ① 정형 데이터 (숫자 시계열) -------------------------------------------
+
+-- 어떤 시계열인지 (예: fred:SP500, ecos:usdkrw)
+create table if not exists series (
+  series_key text primary key,
+  source     text not null,
+  name       text not null,
+  unit       text,
+  freq       text
+);
+
+-- 날짜별 값. available_at = 시장에 공개되어 알 수 있게 된 날 (미래 정보 차단용)
+create table if not exists observations (
+  series_key   text not null references series(series_key) on delete cascade,
+  date         date not null,
+  value        double precision,
+  available_at date not null,
+  primary key (series_key, date)
+);
+create index if not exists observations_available_idx on observations (series_key, available_at);
+
+-- ② 비정형 데이터 (리포트·공시 문서) --------------------------------------
+
+-- 문서 1개 = 1행
+create table if not exists documents (
+  doc_id       text primary key,          -- 예: hankyung:646271
+  source       text not null,             -- hankyung / kirs / dart
+  category     text,                      -- 시장·경제·산업·파생·기업
+  published_at date not null,
+  title        text not null,
+  broker       text,
+  company      text,
+  file_path    text,                      -- DATA_DIR 기준 상대 경로
+  meta         jsonb not null default '{}'
+);
+
+-- 문서를 500~800자로 자른 조각 = 검색 단위
+create table if not exists chunks (
+  id           bigint generated always as identity primary key,
+  doc_id       text not null references documents(doc_id) on delete cascade,
+  chunk_idx    int  not null,
+  content      text not null,             -- 원문 조각 (LLM에 그대로 보여줌)
+  fts_text     text not null,             -- Kiwi 형태소로 띄어 쓴 버전 (키워드 검색용)
+  fts          tsvector generated always as (to_tsvector('simple', fts_text)) stored,
+  embedding    extensions.halfvec(1024),  -- BGE-M3 벡터 (의미 검색용)
+  published_at date not null,
+  category     text,
+  unique (doc_id, chunk_idx)
+);
+create index if not exists chunks_fts_idx on chunks using gin (fts);
+create index if not exists chunks_published_idx on chunks (published_at);
+-- shortcut: 벡터 인덱스(HNSW) 없이 전부 비교(정확 검색). 무료 500MB 용량 절약 + as_of 필터가 정확함.
+--           조각이 10만 개를 넘어 검색이 1초 이상 걸리면 HNSW 인덱스 추가.
+
+-- Supabase 공개 API(anon 키)로는 못 읽게 막음. 백엔드는 postgres 계정으로 접속하므로 영향 없음.
+alter table series       enable row level security;
+alter table observations enable row level security;
+alter table documents    enable row level security;
+alter table chunks       enable row level security;
+
+-- ③ 하이브리드 검색 ---------------------------------------------------
+-- 키워드 검색 순위 + 의미 검색 순위를 RRF로 합칩니다.
+-- 두 검색 모두 published_at <= as_of 인 문서만 봅니다 (미래 문서 차단).
+-- query_text 는 파이썬에서 Kiwi로 형태소 분리한 질문을 넘깁니다.
+create or replace function hybrid_search(
+  query_text       text,
+  query_embedding  extensions.halfvec(1024),
+  as_of            date,
+  match_count      int     default 10,
+  categories       text[]  default null,
+  full_text_weight float   default 1,
+  semantic_weight  float   default 1,
+  rrf_k            int     default 50
+)
+returns table (
+  id bigint, doc_id text, title text, broker text, category text,
+  published_at date, content text, score double precision
+)
+language sql stable
+set search_path = public, extensions
+as $$
+with q as (
+  -- 질문 단어들을 OR로 묶음 (단어 하나만 맞아도 후보)
+  select to_tsquery('simple', coalesce(string_agg(quote_literal(lex), ' | '), '')) as tsq
+  from unnest(tsvector_to_array(to_tsvector('simple', query_text))) as lex
+),
+full_text as (
+  select c.id, row_number() over (order by ts_rank_cd(c.fts, q.tsq) desc) as rank_ix
+  from chunks c, q
+  where c.fts @@ q.tsq
+    and c.published_at <= as_of
+    and (categories is null or c.category = any(categories))
+  order by rank_ix
+  limit least(match_count, 30) * 2
+),
+semantic as (
+  select c.id, row_number() over (order by c.embedding <#> query_embedding) as rank_ix
+  from chunks c
+  where c.embedding is not null
+    and c.published_at <= as_of
+    and (categories is null or c.category = any(categories))
+  order by rank_ix
+  limit least(match_count, 30) * 2
+)
+select c.id, c.doc_id, d.title, d.broker, c.category, c.published_at, c.content,
+       coalesce(1.0 / (rrf_k + f.rank_ix), 0.0) * full_text_weight
+     + coalesce(1.0 / (rrf_k + s.rank_ix), 0.0) * semantic_weight as score
+from full_text f
+full outer join semantic s on f.id = s.id
+join chunks c on c.id = coalesce(f.id, s.id)
+join documents d on d.doc_id = c.doc_id
+order by score desc
+limit least(match_count, 30);
+$$;
