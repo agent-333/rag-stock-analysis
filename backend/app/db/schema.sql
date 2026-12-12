@@ -71,12 +71,20 @@ create table if not exists filings (
 );
 create index if not exists filings_dt_idx on filings (rcept_dt);
 
+-- 만든 리포트 저장 (같은 기준일은 다시 만들지 않음 → Claude 요금 절약, 백테스트 결과 보관)
+create table if not exists reports (
+  as_of      date primary key,
+  body       jsonb not null,
+  created_at timestamptz not null default now()
+);
+
 -- Supabase 공개 API(anon 키)로는 못 읽게 막음. 백엔드는 postgres 계정으로 접속하므로 영향 없음.
 alter table series       enable row level security;
 alter table observations enable row level security;
 alter table documents    enable row level security;
 alter table chunks       enable row level security;
 alter table filings      enable row level security;
+alter table reports      enable row level security;
 
 -- ③ 하이브리드 검색 ---------------------------------------------------
 -- 키워드 검색 순위 + 의미 검색 순위를 RRF로 합칩니다.
