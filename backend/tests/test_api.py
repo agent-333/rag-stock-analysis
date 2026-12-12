@@ -5,23 +5,38 @@ from fastapi.testclient import TestClient
 import app.main as main
 
 calls = []
+saved: dict = {}
 
 
 @pytest.fixture(autouse=True)
 def fake(monkeypatch):
     calls.clear()
-    main._cached_report.cache_clear()
+    saved.clear()
     monkeypatch.setattr(main, "build_snapshot", lambda d: {"indices": [] if d.year < 2017 else [{"name": "KOSPI"}]})
-    monkeypatch.setattr(main, "generate_report", lambda d: calls.append(d) or {"as_of": d.isoformat()})
+    monkeypatch.setattr(main, "generate_report",
+                        lambda d: calls.append(d) or {"as_of": d.isoformat(), "check": {"passed": d.day != 9}})
+    monkeypatch.setattr(main, "load_report", saved.get)
+    monkeypatch.setattr(main, "save_report", saved.__setitem__)
 
 
 client = TestClient(main.app)
 
 
-def test_리포트와_캐시():
-    assert client.get("/report", params={"as_of": "2026-12-08"}).json() == {"as_of": "2026-12-08"}
+def test_리포트와_저장():
+    assert client.get("/report", params={"as_of": "2026-12-08"}).json()["as_of"] == "2026-12-08"
     client.get("/report", params={"as_of": "2026-12-08"})
-    assert len(calls) == 1  # 두 번째는 다시 만들지 않음
+    assert len(calls) == 1  # 두 번째는 저장된 것을 씀
+
+
+def test_검수_실패한_리포트는_저장하지_않음():
+    client.get("/report", params={"as_of": "2026-12-09"})
+    client.get("/report", params={"as_of": "2026-12-09"})
+    assert len(calls) == 2 and not saved
+
+
+def test_화면_주소에서_부를_수_있음():
+    r = client.get("/health", headers={"Origin": "http://localhost:3000"})
+    assert r.headers["access-control-allow-origin"] == "http://localhost:3000"
 
 
 def test_미래_날짜는_거절():

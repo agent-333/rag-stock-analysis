@@ -4,19 +4,22 @@
 확인: 브라우저에서 http://127.0.0.1:8000/docs
 """
 from datetime import date
-from functools import lru_cache
 
 import anthropic
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import ANTHROPIC_API_KEY, DATABASE_URL, require
+from app.config import ANTHROPIC_API_KEY, DATABASE_URL, FRONTEND_ORIGINS, require
 from app.report.graph import generate_report
 from app.report.snapshot import build_snapshot
+from app.report.store import load_report, save_report
 
 require("DATABASE_URL", DATABASE_URL)  # 키가 없으면 요청 중이 아니라 서버 켤 때 바로 알려 줌
 require("ANTHROPIC_API_KEY", ANTHROPIC_API_KEY)
 
 app = FastAPI(title="RAG Stock Analysis")
+# 다른 주소에서 뜨는 화면(Next.js 등)이 이 API 를 부를 수 있게 허용 (읽기만)
+app.add_middleware(CORSMiddleware, allow_origins=FRONTEND_ORIGINS, allow_methods=["GET"])
 
 
 @app.get("/health")
@@ -25,13 +28,17 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-@lru_cache(maxsize=64)
 def _cached_report(as_of: date) -> dict:
-    """같은 기준일은 한 번만 만듭니다 (Claude 요금 절약).
+    """같은 기준일은 한 번만 만들어 DB(reports)에 저장합니다 (Claude 요금 절약).
 
-    shortcut: 서버 메모리에만 저장해 재시작하면 사라짐, 배포하거나 여러 서버를 쓸 때 DB 테이블로 옮기기.
+    오늘 날짜는 장중에 데이터가 바뀔 수 있어 저장하지 않고, 검수를 통과한 리포트만 저장합니다.
     """
-    return generate_report(as_of)
+    if body := load_report(as_of):
+        return body
+    body = generate_report(as_of)
+    if as_of < date.today() and body.get("check", {}).get("passed"):
+        save_report(as_of, body)
+    return body
 
 
 @app.get("/report")
