@@ -1,10 +1,12 @@
 """공유 드라이브의 한경컨센서스 리포트 PDF 를 documents / chunks 테이블에 넣습니다.
 
-실행: cd backend && .venv/bin/python -m app.ingest.documents [폴더이름 일부] [--limit N]
+실행: cd backend && .venv/bin/python -m app.ingest.documents [폴더이름 일부] [--since 날짜] [--category 분류] [--limit N]
   예) .venv/bin/python -m app.ingest.documents 2026.06.09 --limit 20
+      .venv/bin/python -m app.ingest.documents 2026.01.01 --since 2026-05-01 --category 시장
 이미 넣은 문서는 건너뛰므로 끊겨도 다시 실행하면 이어서 넣습니다.
 """
 import argparse
+import csv
 import json
 import re
 import time
@@ -28,23 +30,40 @@ def nfc(s: str) -> str:
     return unicodedata.normalize("NFC", s)
 
 
+def hankyung_dirs() -> list[Path]:
+    """한경 폴더들. 폴더 이름이 자모 분리형(NFD)이면 glob('한경*')에 안 걸려서 직접 비교합니다."""
+    return [d for d in DATA_DIR.iterdir() if d.is_dir() and nfc(d.name).startswith("한경")]
+
+
 def load_meta() -> dict[str, dict]:
     """한경 '리포트목록' JSON 을 report_idx → 행 으로 읽습니다 (있는 폴더만)."""
     meta: dict[str, dict] = {}
-    for f in DATA_DIR.glob("한경*/*/리포트목록*.json"):
+    for f in (f for d in hankyung_dirs() for f in d.glob("*/리포트목록*.json")):
         for r in json.loads(f.read_text(encoding="utf-8")):
             meta[str(r["report_idx"])] = r
+    # 1~6월 폴더는 목록이 CSV (리포트번호 열). 파일 이름에서 빠진 ':' 등을 살린 제목을 쓰려고 읽음
+    for f in (f for d in hankyung_dirs() for f in d.glob("목록_*.csv")):
+        with f.open(encoding="utf-8-sig") as fh:
+            for r in csv.DictReader(fh):
+                meta.setdefault(r["리포트번호"], r)
     return meta
 
 
-def find_pdfs(folder_hint: str) -> list[tuple[Path, str]]:
-    """대상 PDF 와 그 분류(시장·경제·산업·파생)를 최신 날짜 순으로 찾습니다."""
+def find_pdfs(folder_hint: str, since: str = "", only: str = "") -> list[tuple[Path, str]]:
+    """대상 PDF 와 그 분류(시장·경제·산업·파생)를 최신 날짜 순으로 찾습니다.
+
+    since: 'YYYY-MM-DD' 이후 작성분만 (파일 이름 앞 날짜로 비교), only: 이 분류만.
+    """
     found = []
-    for p in DATA_DIR.glob("한경*/**/*.pdf"):
+    for p in (p for d in hankyung_dirs() for p in d.glob("**/*.pdf")):
         parts = [nfc(x) for x in p.relative_to(DATA_DIR).parts]
         if folder_hint and folder_hint not in parts[0]:
             continue
         cat = next((c for c in CATEGORIES if c in parts[1:-1]), None)
+        if only and cat != only:
+            continue
+        if since and nfc(p.name)[:10] < since:
+            continue
         if cat:
             found.append((p, cat))
     return sorted(found, key=lambda x: nfc(x[0].name), reverse=True)
@@ -78,12 +97,14 @@ def main() -> None:
     """PDF → 조각 → 형태소·벡터 → DB 저장을 문서 단위로 반복합니다."""
     ap = argparse.ArgumentParser()
     ap.add_argument("folder", nargs="?", default="", help="한경 폴더 이름 일부 (예: 2026.06.09)")
+    ap.add_argument("--since", default="", help="이 날짜(YYYY-MM-DD) 이후 리포트만")
+    ap.add_argument("--category", default="", choices=("", *CATEGORIES), help="이 분류만")
     ap.add_argument("--limit", type=int, default=0, help="이번에 넣을 최대 문서 수 (시험용)")
     args = ap.parse_args()
     require("DATABASE_URL", DATABASE_URL)
 
     meta = load_meta()
-    pdfs = find_pdfs(args.folder)
+    pdfs = find_pdfs(args.folder, args.since, args.category)
     # autocommit: 아래 conn.transaction() 이 문서 1개마다 바로 저장되게 함 (끊겨도 넣은 건 남음)
     with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
         done_ids = {r[0] for r in conn.execute("select doc_id from documents where source = 'hankyung'")}
