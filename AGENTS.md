@@ -90,6 +90,7 @@ git push -u origin <브랜치 이름>
 - PR 본문은 `.github/pull_request_template.md` 양식을 채웁니다.
 - 관련 이슈가 있으면 본문에 `Closes #이슈번호`를 적습니다.
 - **Assignees는 작성자 본인, Reviewers는 작성자를 뺀 팀원**으로 지정하도록 사용자에게 안내합니다.
+- PR을 올리면 자동 검사가 돕니다: **테스트**(✅/❌, 커밋마다)와 **Claude 리뷰 댓글**(PR을 처음 열 때 1번). Claude 리뷰는 참고용이고, 승인과 merge는 사람이 합니다.
 
 ### 3-5. merge
 
