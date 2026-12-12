@@ -1,4 +1,4 @@
-"""공유 드라이브 '지수 DATA/raw' 의 숫자 데이터를 series / observations 테이블에 넣습니다.
+"""공유 드라이브 '지수 DATA/raw' 와 'KRX Data*' 업종 지수를 series / observations 테이블에 넣습니다.
 
 실행: cd backend && .venv/bin/python -m app.ingest.structured
 여러 번 실행해도 안전합니다 (같은 날짜 값은 덮어씀).
@@ -89,6 +89,28 @@ def parse_file(src: str, dataset: str, doc: dict) -> Iterator[tuple[dict, Row]]:
                     yield s, (s["series_key"], d, float(net), d)
 
 
+KRX_IDX = ("kospi_idx", "kosdaq_idx")  # 업종 지수만. 종목별 데이터는 무료 DB 용량 때문에 넣지 않음
+
+
+def parse_krx_idx(rows: list[dict]) -> Iterator[tuple[dict, Row]]:
+    """KRX 업종 지수 하루치 파일을 종가 시리즈로 풉니다 (한국 장 마감 값이라 당일 공개)."""
+    for r in rows:
+        if r.get("CLSPRC_IDX") in (None, ""):  # 아직 집계 안 된 값
+            continue
+        key = f"krx:{r['IDX_CLSS']}:{r['IDX_NM']}:close"
+        s = {"series_key": key, "source": "krx", "name": f"{r['IDX_NM']} 종가", "unit": "pt", "freq": "D"}
+        d = _d(r["BAS_DD"])
+        yield s, (key, d, float(r["CLSPRC_IDX"].replace(",", "")), d)
+
+
+def collect_krx(data_dir: Path) -> Iterator[tuple[dict, Row]]:
+    """드라이브의 'KRX Data*' 폴더들에서 업종 지수 파일을 모두 읽습니다."""
+    for name in KRX_IDX:
+        for f in sorted(data_dir.glob(f"KRX*/krx/_cache/{name}/*.json")):
+            doc = json.loads(f.read_text(encoding="utf-8"))
+            yield from parse_krx_idx(doc if isinstance(doc, list) else next(v for v in doc.values() if isinstance(v, list)))
+
+
 def collect(raw_dir: Path) -> tuple[dict[str, dict], dict[tuple[str, date], Row]]:
     """raw 폴더 전체를 읽어 시리즈와 관측값을 모읍니다. 같은 날짜는 나중 파일 값이 이깁니다."""
     series: dict[str, dict] = {}
@@ -126,6 +148,9 @@ def main() -> None:
     if not raw_dir.is_dir():
         raise SystemExit(f"'{RAW}' 폴더가 DATA_DIR 안에 없습니다.")
     series, obs = collect(raw_dir)
+    for s, row in collect_krx(DATA_DIR):
+        series[s["series_key"]] = s
+        obs[(row[0], row[1])] = row
     load(series, obs)
     span: dict[str, list[date]] = {}
     for key, d, _, _ in obs.values():

@@ -31,3 +31,11 @@ def test_toss_investor_net_from_buy_sell_when_missing() -> None:
     doc = {"fetched_at": "2026-12-10T09:00:00+09:00", "meta": {}, "data": [
         {"date": "2026-12-09", "institution": {"buyAmount": "100", "sellAmount": "30"}}]}
     assert rows("toss", "investor_1d_KOSPI", doc) == [("toss:KOSPI:institution_net", date(2026, 12, 9), 70.0, date(2026, 12, 9))]
+
+
+def test_krx_idx_skips_empty_and_keeps_market_in_key() -> None:
+    from app.ingest.structured import parse_krx_idx
+    got = [r for _, r in parse_krx_idx([
+        {"BAS_DD": "20260630", "IDX_CLSS": "KOSPI", "IDX_NM": "전기·전자", "CLSPRC_IDX": "1,234.5"},
+        {"BAS_DD": "20260630", "IDX_CLSS": "KOSPI", "IDX_NM": "코스피", "CLSPRC_IDX": ""}])]
+    assert got == [("krx:KOSPI:전기·전자:close", date(2026, 6, 30), 1234.5, date(2026, 6, 30))]
