@@ -1,3 +1,6 @@
 psycopg[binary]>=3.2
 python-dotenv>=1.0
 pytest>=8
+pymupdf>=1.24
+kiwipiepy>=0.18
+sentence-transformers>=3.0
