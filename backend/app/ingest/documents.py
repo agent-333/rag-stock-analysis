@@ -19,7 +19,8 @@ from app.rag.embed import embed
 from app.rag.text import chunk_text, search_tokens
 
 CATEGORIES = ("시장", "경제", "산업", "파생")  # 지수 관련 먼저 (12/12 결정). 기업은 나중에
-NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_([^_]+)_(.*)_(\d+)\.pdf$")
+STOP_MB = 400  # Supabase 무료 한도 500MB 전에 멈춤
+NAME_RE =re.compile(r"^(\d{4}-\d{2}-\d{2})_([^_]+)_(.*)_(\d+)\.pdf$")
 
 
 def nfc(s: str) -> str:
@@ -112,8 +113,10 @@ def main() -> None:
                      for j, (c, v) in enumerate(zip(chunks, vectors))])
             n_chunks += len(chunks)
             if i % 25 == 0 or i == len(todo):
-                size = conn.execute("select pg_size_pretty(pg_database_size(current_database()))").fetchone()[0]
-                print(f"  {i}/{len(todo)} 문서, 조각 {n_chunks}개, {time.time() - start:.0f}초, DB {size}", flush=True)
+                mb = conn.execute("select pg_database_size(current_database()) / 1e6").fetchone()[0]
+                print(f"  {i}/{len(todo)} 문서, 조각 {n_chunks}개, {time.time() - start:.0f}초, DB {mb:.0f}MB", flush=True)
+                if mb > STOP_MB:
+                    raise SystemExit(f"DB가 {STOP_MB}MB를 넘어 멈춥니다 (무료 500MB 초과 시 읽기 전용이 됨).")
 
 
 if __name__ == "__main__":
