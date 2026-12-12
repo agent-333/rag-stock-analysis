@@ -83,7 +83,8 @@ def main() -> None:
 
     meta = load_meta()
     pdfs = find_pdfs(args.folder)
-    with psycopg.connect(DATABASE_URL) as conn:
+    # autocommit: 아래 conn.transaction() 이 문서 1개마다 바로 저장되게 함 (끊겨도 넣은 건 남음)
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
         done_ids = {r[0] for r in conn.execute("select doc_id from documents where source = 'hankyung'")}
         todo = [(p, c) for p, c in pdfs if (row := document_row(p, c, meta)) and row["doc_id"] not in done_ids]
         if args.limit:
