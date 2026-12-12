@@ -47,11 +47,13 @@ cp backend/.env.example backend/.env   # 본인 API 키 입력
 
 | 이름 | GitHub | 역할 |
 |---|---|---|
-| 김영환 | [@y0000h](https://github.com/y0000h) | 팀장 / GitHub 관리 |
-| 손용주 | [@yjson-dev](https://github.com/yjson-dev) | |
-| 손정헌 | [@bluewak](https://github.com/bluewak) | |
-| 박진호 | [@nno-name](https://github.com/nno-name) | |
+| 손용주 | [@yjson-dev](https://github.com/yjson-dev) | 팀장 / 예측모델 |
+| 김영환 | [@y0000h](https://github.com/y0000h) | 분석리포트 / GitHub 관리 |
+| 손정헌 | [@bluewak](https://github.com/bluewak) | 예측모델 |
+| 박진호 | [@nno-name](https://github.com/nno-name) | 분석리포트 |
 
 ## 📄 License
 
 [MIT](./LICENSE)
+
+Copyright (c) 2026 agent-333 4조 (김영환, 손용주, 손정헌, 박진호)
