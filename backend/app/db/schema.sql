@@ -59,11 +59,24 @@ create index if not exists chunks_published_idx on chunks (published_at);
 -- shortcut: 벡터 인덱스(HNSW) 없이 전부 비교(정확 검색). 무료 500MB 용량 절약 + as_of 필터가 정확함.
 --           조각이 10만 개를 넘어 검색이 1초 이상 걸리면 HNSW 인덱스 추가.
 
+-- DART 공시 목록 (원문 없이 제목만). 접수일 당일 공개되므로 rcept_dt 가 곧 available_at.
+-- 상장사(코스피 Y·코스닥 K)만, 임원 지분 보고 같은 반복 공시는 빼고 넣음 (app/ingest/dart.py)
+create table if not exists filings (
+  rcept_no   text primary key,   -- DART 접수번호
+  rcept_dt   date not null,      -- 접수일
+  corp_name  text not null,
+  stock_code text,
+  market     text not null,      -- Y 코스피 / K 코스닥
+  report_nm  text not null       -- 공시 제목
+);
+create index if not exists filings_dt_idx on filings (rcept_dt);
+
 -- Supabase 공개 API(anon 키)로는 못 읽게 막음. 백엔드는 postgres 계정으로 접속하므로 영향 없음.
 alter table series       enable row level security;
 alter table observations enable row level security;
 alter table documents    enable row level security;
 alter table chunks       enable row level security;
+alter table filings      enable row level security;
 
 -- ③ 하이브리드 검색 ---------------------------------------------------
 -- 키워드 검색 순위 + 의미 검색 순위를 RRF로 합칩니다.
