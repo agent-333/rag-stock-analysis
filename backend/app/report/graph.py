@@ -25,6 +25,7 @@ from app.report.snapshot import build_snapshot
 MODEL = "claude-opus-5-5"
 MAX_RETRIES = 2
 MAX_DOCS = 10
+HALF_LIFE_DAYS = 7  # 리포트가 7일 묵을 때마다 검색 점수를 절반으로 (최근 리포트 우선)
 
 
 # ---------- LLM 출력 모양 ----------
@@ -131,12 +132,20 @@ def check_report(draft: dict, snapshot: dict, doc_ids: set[str]) -> list[str]:
     return errors
 
 
-def pick_docs(hits: list[dict], max_docs: int = MAX_DOCS, per_doc: int = 2) -> list[dict]:
-    """같은 리포트 조각이 상위를 독차지하지 않게 문서별로 묶어 점수 높은 순으로 고릅니다."""
+def pick_docs(hits: list[dict], as_of: date | None = None, max_docs: int = MAX_DOCS, per_doc: int = 2) -> list[dict]:
+    """같은 리포트 조각이 상위를 독차지하지 않게 문서별로 묶어 점수 높은 순으로 고릅니다.
+
+    as_of 를 주면 오래된 리포트일수록 점수를 깎습니다 (반감기 HALF_LIFE_DAYS일).
+    """
+    def weight(h: dict) -> float:
+        if as_of is None:
+            return h["score"]
+        return h["score"] * 0.5 ** ((as_of - h["published_at"]).days / HALF_LIFE_DAYS)
+
     by_doc: dict[str, dict] = {}
-    for h in sorted(hits, key=lambda h: -h["score"]):
+    for h in sorted(hits, key=lambda h: -weight(h)):
         d = by_doc.setdefault(h["doc_id"], {**{k: h[k] for k in ("doc_id", "title", "broker", "published_at")},
-                                            "score": h["score"], "chunks": []})
+                                            "score": weight(h), "chunks": []})
         if len(d["chunks"]) < per_doc and h["content"] not in d["chunks"]:
             d["chunks"].append(h["content"])
     return list(by_doc.values())[:max_docs]
@@ -160,8 +169,9 @@ def queries_node(s: State) -> State:
 
 
 def retrieve_node(s: State) -> State:
-    hits = [h for q in s["queries"] for h in hybrid_search(q, s["as_of"], k=8)]
-    return {"docs": pick_docs(hits)}
+    # 넉넉히(20개) 가져온 뒤 최근 리포트 가중치로 다시 고름
+    hits = [h for q in s["queries"] for h in hybrid_search(q, s["as_of"], k=20)]
+    return {"docs": pick_docs(hits, s["as_of"])}
 
 
 def _docs_text(docs: list[dict]) -> str:

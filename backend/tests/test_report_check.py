@@ -32,6 +32,13 @@ def test_문서별로_묶고_조각_2개까지():
     assert [d["doc_id"] for d in docs] == ["a", "b"] and docs[0]["chunks"] == ["1", "2"]
 
 
+def test_최근_리포트가_조금_덜_맞아도_앞선다():
+    from datetime import date
+    hits = [{"doc_id": "old", "title": "", "broker": "", "published_at": date(2026, 11, 1), "score": 0.030, "content": "o"},
+            {"doc_id": "new", "title": "", "broker": "", "published_at": date(2026, 12, 9), "score": 0.020, "content": "n"}]
+    assert [d["doc_id"] for d in pick_docs(hits, date(2026, 12, 11))] == ["new", "old"]
+
+
 def test_다시쓰기는_최대_2번():
     assert route_after_check({"errors": ["x"], "attempts": 2}) == "draft"
     assert route_after_check({"errors": ["x"], "attempts": 3}) == "finalize"
