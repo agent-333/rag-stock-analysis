@@ -39,3 +39,21 @@ def test_krx_idx_skips_empty_and_keeps_market_in_key() -> None:
         {"BAS_DD": "20260630", "IDX_CLSS": "KOSPI", "IDX_NM": "전기·전자", "CLSPRC_IDX": "1,234.5"},
         {"BAS_DD": "20260630", "IDX_CLSS": "KOSPI", "IDX_NM": "코스피", "CLSPRC_IDX": ""}])]
     assert got == [("krx:KOSPI:전기·전자:close", date(2026, 6, 30), 1234.5, date(2026, 6, 30))]
+
+
+def test_krx_web_valuation_and_file_filter() -> None:
+    from app.ingest.structured import parse_krx_web
+    doc = {"output": [{"TRD_DD": "2016/12/29", "WT_PER": "13.92", "WT_STKPRC_NETASST_RTO": "1.00", "DIV_YD": "-"}]}
+    got = sorted(r for _, r in parse_krx_web("index_valuation_daily_kospi200_2016", doc))
+    d = date(2016, 12, 29)
+    assert got == [("krx:KOSPI200:pbr", d, 1.0, d), ("krx:KOSPI200:per", d, 13.92, d)]
+    assert list(parse_krx_web("short_investor_daily_kospi_volume_2017", doc)) == []  # 수량은 안 넣음
+    assert list(parse_krx_web("foreign_holding_stock_kospi_20261130", doc)) == []  # 종목별은 안 넣음
+
+
+def test_krx_web_short_value_total() -> None:
+    from app.ingest.structured import parse_krx_web
+    doc = {"OutBlock_1": [{"TRD_DD": "2026/11/30", "STR_CONST_VAL1": "1", "STR_CONST_VAL5": "184,689,389,632"}]}
+    d = date(2026, 11, 30)
+    assert [r for _, r in parse_krx_web("short_investor_daily_kosdaq_value", doc)] == [
+        ("krx:KOSDAQ:short_value", d, 184689389632.0, d)]
