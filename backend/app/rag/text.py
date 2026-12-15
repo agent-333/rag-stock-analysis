@@ -21,6 +21,11 @@ def search_tokens(text: str) -> str:
     return " ".join(t.form for t in _kiwi().tokenize(text) if t.tag.startswith(_KEEP)).lower()
 
 
+def nouns(text: str) -> set[str]:
+    """두 글자 이상 일반·고유명사 (글끼리 겹치는 단어 보기용)."""
+    return {t.form for t in _kiwi().tokenize(text) if t.tag in ("NNG", "NNP") and len(t.form) >= 2}
+
+
 def chunk_text(text: str, max_chars: int = 800, min_chars: int = 200) -> list[str]:
     """줄 단위로 이어 붙여 max_chars 이하 조각을 만듭니다. 고지문 줄과 숫자표 위주 조각은 버립니다."""
     lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines()]
