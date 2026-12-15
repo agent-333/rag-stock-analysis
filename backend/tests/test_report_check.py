@@ -12,16 +12,36 @@ def _draft(line: str, sources: list[str]) -> dict:
 
 
 def test_통과():
-    assert check_report(_draft("외국인 2.1조 원 순매도, KOSPI 1.8% 하락", ["a"]), SNAP, {"a"}) == []
+    assert check_report(_draft("외국인 2.1조 원 순매도, KOSPI 1.8% 하락", ["a"]), SNAP, {"a": ""}) == []
 
 
 def test_없는_출처와_지어낸_숫자를_잡음():
-    errs = check_report(_draft("KOSPI 3.2% 하락", ["zz"]), SNAP, {"a"})
+    errs = check_report(_draft("KOSPI 3.2% 하락", ["zz"]), SNAP, {"a": ""})
     assert any("zz" in e for e in errs) and any("3.2%" in e for e in errs)
 
 
 def test_출처_없는_요인():
-    assert check_report(_draft("하락", []), SNAP, {"a"})
+    assert check_report(_draft("하락", []), SNAP, {"a": ""})
+
+
+def test_섹터도_출처_필수():
+    d = _draft("하락", ["a"])
+    d["sectors"] = [{"name": "반도체", "view": "약세", "sources": []}]
+    assert any("섹터 '반도체'" in e for e in check_report(d, SNAP, {"a": ""}))
+
+
+def test_요인_숫자는_출처_문서에_있으면_통과():
+    d = _draft("하락", ["a"])
+    d["drivers"][0]["explanation"] = "HBM 매출이 35% 늘었다"
+    assert check_report(d, SNAP, {"a": "HBM 매출 35% 증가"}) == []
+    assert any("35%" in e for e in check_report(d, SNAP, {"a": "HBM 매출 증가"}))
+
+
+def test_리스크_숫자와_단정_표현을_잡음():
+    d = _draft("하락", ["a"])
+    d["risks"] = ["원/달러가 1,600원까지 오른다", "반도체는 무조건 반등한다"]
+    errs = check_report(d, SNAP, {"a": ""})
+    assert any("1,600원" in e for e in errs) and any("무조건" in e for e in errs)
 
 
 def test_문서별로_묶고_조각_2개까지():
