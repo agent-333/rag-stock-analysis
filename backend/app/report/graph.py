@@ -84,7 +84,7 @@ def _system(report_date: str, base_date: str) -> str:
 지금은 {report_date} 아침 8시, 한국 장이 열리기 전이다. 어제({base_date}) 한국 장 마감과 간밤 미국 장 마감까지만 알고, 그 뒤 일은 모른다.
 규칙:
 1. 숫자(지수, 등락률, 순매수 금액, 금리·물가, 공시 건수, 예측 범위)는 [어제 한국 장]·[간밤 미국·글로벌]·[모델 예측]에 있는 값만 쓴다. 새로 계산하거나 지어내지 않는다.
-   금액은 1,234억원처럼 천 단위 쉼표를 넣고, 순매도는 '-' 대신 '순매도'라는 말로 쓴다.
+   지수와 금액은 5,221.17·1,234억원처럼 천 단위 쉼표를 넣고, 순매도는 '-' 대신 '순매도'라는 말로 쓴다.
    flows 의 market 은 KOSPI·KOSDAQ 중 어느 시장 수급인지 뜻한다.
 2. 해석과 근거는 [참고 문서]에서만 가져오고, 쓴 문서의 doc_id를 sources에 넣는다. 목록에 없는 doc_id는 쓰지 않는다.
 3. {report_date} 아침 이후의 일(오늘 장 결과 등)은 모른다. 학습으로 알고 있는 그 이후 정보는 쓰지 않는다.
@@ -98,6 +98,7 @@ def _system(report_date: str, base_date: str) -> str:
    어제 날짜 문서로 원인을 뒷받침할 수 없으면 원인을 지어내지 말고 숫자로 확인되는 사실까지만 쓴다.
    '문서가 없어서'처럼 리포트를 쓰는 과정 이야기는 쓰지 않는다.
 9. 간밤 미국 영향(us_impact)은 [간밤 미국·글로벌] 숫자(특히 반도체, 나스닥, MSCI 한국 ETF, VIX, 달러)로 오늘 한국 장에 줄 수 있는 영향을 쓴다.
+   간밤 표가 비어 있으면 '반영할 간밤 미국 장 자료가 없다'고만 쓰고, 휴장이라고 단정하거나 숫자를 지어내지 않는다.
 10. 오늘 전망은 [모델 예측]의 범위를 중심으로 쓴다. 이 모델은 방향을 맞히는 힘이 약하므로 '오른다/내린다'로 단정하지 말고
     '어느 범위에서 움직일 수 있다'로 쓴다. 모델은 어제 장 마감 기준이라 간밤 미국 장이 빠져 있으니 미국 영향과 함께 보라고 쓴다.
     모델 예측이 기준선(baseline)이면 범위를 지어내지 않는다."""
@@ -121,10 +122,10 @@ def _ask(schema: type[BaseModel], prompt: str, effort: str, system: str) -> Base
 
 
 # ---------- 코드로 하는 검수 ----------
-NUM_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(%p|%|조|억|원|pt|bp|건)")
+NUM_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(%p|%|조|억|원|pt|bp|건)(선|대(?!비))?")  # 끝의 선·대 = 어림 ('1,400원대')
 JO_EOK_RE = re.compile(r"(?<![\d.,])(\d[\d,]*)\s*조\s*(\d[\d,]*)\s*억")  # '2조 2,935억' = 22,935억
-# 단위 없이 쉼표로 묶인 큰 수 (지수 '5,180', 구간 '4,976~5,420'). 끝에 '선'·'대'가 붙으면 어림한 수준 ('5,200선')
-PLAIN_RE = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?)(?!\d|[.,]\d|\s*(?:%p|%|조|억|원|pt|bp|건))(\s*(?:선|대))?")
+# 단위 없이 쉼표로 묶인 큰 수 (지수 '5,180', 구간 '4,976~5,420'). 끝에 '선'·'대'가 붙으면 어림한 수준 ('5,200선', '5,000대')
+PLAIN_RE = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?)(?!\d|[.,]\d|\s*(?:%p|%|조|억|원|pt|bp|건))(?:\s*(선|대(?!비)))?")
 
 
 def _jo_eok(jo: str, eok: str) -> float:
@@ -140,7 +141,7 @@ def range_label_re(snapshot: dict) -> re.Pattern:
     """'80% 구간'·'90% 신뢰구간'·'80%와 90% 범위'처럼 모델 예측에 실제로 있는 구간의 이름 (숫자 검사에서 빼려고)."""
     hs = (snapshot.get("prediction") or {}).get("horizons", [])
     levels = "|".join(str(lvl) for lvl, k in ((80, "range80"), (90, "range90")) if any(h[k] for h in hs))
-    more = r"(?:\s*(?:·|,|와|과|및|/)\s*(?:80|90)%)*"  # 이어 쓴 구간 이름 ('80%·90% 구간')
+    more = r"(?:\s*(?:·|와|과|및|/)\s*(?:80|90)%)*"  # 이어 쓴 구간 이름 ('80%·90% 구간'). 쉼표는 목록과 헷갈려 뺌
     return re.compile(rf"(?<![\d.])(?:{levels or '(?!)'})%(?={more}\s*(?:신뢰|예측)?\s*(?:구간|범위))")
 
 
@@ -167,17 +168,31 @@ def doc_numbers(text: str) -> list[float]:
             + [_jo_eok(j, e) for j, e in JO_EOK_RE.findall(text)])
 
 
+def _band(raw: str) -> float:
+    """'5,000대' → 1000, '5,200대' → 100, '2%대' → 1, '2.5%대' → 0.1: 그 수로 시작하는 구간의 폭."""
+    digits = raw.replace(",", "")
+    if "." in digits:
+        return 10 ** -len(digits.split(".")[1])
+    return 10 ** (len(digits) - len(digits.rstrip("0")))
+
+
+def _matches(a: float, raw: str, approx: str) -> bool:
+    """표·예측 값 a 가 글의 수와 맞는지: '○대'는 그 구간 안, '○선'은 ±2% 안, 나머지는 반올림해서 같음."""
+    x = float(raw.replace(",", ""))
+    if approx == "대":
+        return x <= a < x + _band(raw)
+    if approx == "선":
+        return abs(a - x) <= 0.02 * a
+    return _near(a, x, len(raw.split(".")[1]) if "." in raw else 0)
+
+
 def unknown_numbers(text: str, allowed: list[float]) -> list[str]:
-    """글 속 숫자 중 allowed 에 없는 것: '숫자+단위'와 단위 없는 큰 수는 소수 자릿수까지 반올림해 비교,
-    '5,200선'·'5,000대' 같은 어림 수준은 ±5% 안이면 인정."""
+    """글 속 숫자 중 allowed 에 없는 것 ('숫자+단위', 단위 없는 큰 수, '5,200선'·'1,400원대' 같은 어림 수준)."""
     bad = [f"{j}조 {e}억" for j, e in JO_EOK_RE.findall(text) if not any(_near(a, _jo_eok(j, e), 0) for a in allowed)]
     text = JO_EOK_RE.sub(" ", text)
-    for raw, unit in NUM_RE.findall(text) + PLAIN_RE.findall(text):
-        x, unit = float(raw.replace(",", "")), unit.strip()
-        dec = len(raw.split(".")[1]) if "." in raw else 0
-        if not any(abs(a - x) <= 0.05 * a if unit in ("선", "대") else _near(a, x, dec) for a in allowed):
-            bad.append(f"{raw}{unit}")
-    return bad
+    found = NUM_RE.findall(text) + [(raw, "", approx) for raw, approx in PLAIN_RE.findall(text)]
+    return bad + [f"{raw}{unit}{approx}" for raw, unit, approx in found
+                  if not any(_matches(a, raw, approx) for a in allowed)]
 
 
 def missing_dates(text: str, sources: list[str], doc_dates: dict[str, date], base: date) -> list[date]:
@@ -285,7 +300,8 @@ def draft_node(s: State) -> State:
                f"\n[이전 초안]\n{json.dumps(s['draft'], ensure_ascii=False)}")
     korea = {k: snap[k] for k in ("korea", "flows", "macro", "filings")}
     prompt = (f"[어제({snap['base_date']}) 한국 장]\n{json.dumps(korea, ensure_ascii=False)}\n\n"
-              "[간밤 미국·글로벌 (어제 한국 장 마감 뒤 열린 미국 장. 변화는 since 종가 대비 누적, 미국 휴장이면 행 없음)]\n"
+              "[간밤 미국·글로벌 (어제 한국 장 마감 뒤 열린 미국 장. 변화는 since 종가 대비 누적. "
+              "비어 있으면 그 뒤 열린 미국 장이 없거나 자료가 아직 안 들어온 것)]\n"
               f"{json.dumps(snap['overnight'], ensure_ascii=False)}\n\n"
               f"[모델 예측]\n{json.dumps(s['prediction'], ensure_ascii=False)}\n\n"
               f"[참고 문서]\n{_docs_text(s['docs'])}{fix}\n\n"

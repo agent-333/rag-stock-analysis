@@ -72,6 +72,8 @@ def test_구간_이름은_그_구간이_있을_때만_통과():
     assert check_report(_draft("90% 범위는 2,380~2,600", ["a"]), snap, {"a": ""}) == []
     assert check_report(_draft("80%·90% 신뢰구간은 2,400~2,580과 2,380~2,600", ["a"]), snap, {"a": ""}) == []
     assert any("2,999" in e for e in check_report(_draft("80% 구간은 2,400~2,999", ["a"]), snap, {"a": ""}))
+    # 쉼표 목록 속 80%는 구간 이름으로 안 봄 (지어낸 '확률 80%'가 빠져나가지 않게)
+    assert any("80%" in e for e in check_report(_draft("상승 확률 80%, 90% 범위는 2,380~2,600", ["a"]), snap, {"a": ""}))
     # 구간 이름이 아닌 90 은 여전히 검사
     assert any("90억" in e for e in check_report(_draft("외국인 90억원 순매수", ["a"]), snap, {"a": ""}))
 
@@ -98,6 +100,13 @@ def test_단위_없는_지수와_어림_수준():
     assert check_report(_draft("KOSPI 2,510 마감, 2,500선 지지", ["a"]), SNAP, {"a": ""}) == []
     errs = check_report(_draft("KOSPI 2,777 마감, 3,000선 돌파 기대", ["a"]), SNAP, {"a": ""})
     assert any("'2,777'" in e for e in errs) and any("'3,000선'" in e for e in errs)
+    # '○대'는 그 구간 안, '○선'은 ±2% 안, '대비'는 어림 표현이 아님
+    assert check_report(_draft("KOSPI 2,000대 중반, 2,500대", ["a"]), SNAP, {"a": ""}) == []
+    for wrong in ("2,600대", "2,600선", "2,600 대비 하락"):
+        assert check_report(_draft(f"KOSPI {wrong}", ["a"]), SNAP, {"a": ""}), wrong
+    snap = {**SNAP, "korea": SNAP["korea"] + [{"name": "원/달러", "close": 1432.5, "change": 3.5, "change_pct": 0.24}]}
+    assert check_report(_draft("환율 1,400원대, 1,430원선", ["a"]), snap, {"a": ""}) == []
+    assert check_report(_draft("환율 1,500원대", ["a"]), snap, {"a": ""})
 
 
 def test_어제보다_앞선_문서는_날짜를_밝혀야_함():
