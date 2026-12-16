@@ -25,3 +25,17 @@ def test_fred_latest_available_next_day() -> None:
     doc = {"series_id": "DGS10", "description_ko": "10년", "mode": "latest", "meta": {},
            "observations": [{"date": "2026-06-30", "value": 4.44}, {"date": "2026-07-01", "value": None}]}
     assert [r for _, r in parse_fred(doc)] == [("fred:DGS10", date(2026, 6, 30), 4.44, date(2026, 7, 1))]
+
+
+def test_collect_reads_both_folder_layouts(tmp_path) -> None:
+    import json
+    from app.ingest.us_market import collect
+    fred = {"series_id": "DGS10", "description_ko": "10년", "mode": "latest", "meta": {},
+            "observations": [{"date": "2026-12-09", "value": 4.1}]}
+    for yf_dir, fred_dir in (("yfinance/data/market", "fred/data"), ("yfinance/market", "fred")):
+        root = tmp_path / yf_dir.split("/")[1]
+        for d, doc in ((yf_dir, yf_doc("America/New_York")), (fred_dir, fred)):
+            (root / d).mkdir(parents=True)
+            (root / d / "x.json").write_text(json.dumps(doc))
+        series, _ = collect(root)
+        assert set(series) == {"yf:^X:close", "fred:DGS10"}

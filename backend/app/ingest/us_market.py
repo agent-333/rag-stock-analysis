@@ -1,6 +1,7 @@
 """정헌 님 '4팀_미국데이터' 의 지수·선물 17개(yfinance)와 거시지표 20개(FRED)를 series / observations 에 넣습니다.
 
-실행: cd backend && .venv/bin/python -m app.ingest.us_market <압축 푼 4팀_미국데이터 폴더>
+실행: cd backend && .venv/bin/python -m app.ingest.us_market <압축 푼 폴더>
+본 자료(yfinance/data/market, fred/data)와 추가분(yfinance/market, fred) 폴더 모양을 모두 읽습니다.
 종목 시세·뉴스·공시는 무료 DB 용량 때문에 넣지 않습니다. 여러 번 실행해도 안전합니다 (같은 날짜 값은 덮어씀).
 """
 import json
@@ -46,8 +47,8 @@ def collect(root: Path) -> tuple[dict[str, dict], dict[tuple[str, date], Row]]:
     """market 17개 + FRED 20개 파일을 읽어 시리즈와 관측값을 모읍니다."""
     series: dict[str, dict] = {}
     obs: dict[tuple[str, date], Row] = {}
-    files = [(parse_yf, f) for f in sorted((root / "yfinance/data/market").glob("*.json"))]
-    files += [(parse_fred, f) for f in sorted((root / "fred/data").glob("*.json"))]
+    files = [(parse_yf, f) for f in sorted(root.glob("yfinance/**/market/*.json"))]
+    files += [(parse_fred, f) for f in sorted(root.glob("fred/**/*.json"))]
     for parse, f in files:
         for s, row in parse(json.loads(f.read_text(encoding="utf-8"))):
             series[s["series_key"]] = s
@@ -58,8 +59,8 @@ def collect(root: Path) -> tuple[dict[str, dict], dict[tuple[str, date], Row]]:
 def main() -> None:
     """폴더를 읽어 DB 에 넣고 개수를 보여 줍니다."""
     require("DATABASE_URL", DATABASE_URL)
-    if len(sys.argv) != 2 or not (root := Path(sys.argv[1]).expanduser()).joinpath("fred/data").is_dir():
-        raise SystemExit("사용법: python -m app.ingest.us_market <압축 푼 4팀_미국데이터 폴더>")
+    if len(sys.argv) != 2 or not (root := Path(sys.argv[1]).expanduser()).joinpath("fred").is_dir():
+        raise SystemExit("사용법: python -m app.ingest.us_market <압축 푼 4팀_미국데이터 또는 추가분 폴더>")
     series, obs = collect(root)
     load(series, obs)
     print(f"완료: 시리즈 {len(series)}개, 값 {len(obs)}개")
