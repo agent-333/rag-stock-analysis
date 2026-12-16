@@ -12,7 +12,7 @@ saved: dict = {}
 def fake(monkeypatch):
     calls.clear()
     saved.clear()
-    monkeypatch.setattr(main, "build_snapshot", lambda d: {"indices": [] if d.year < 2017 else [{"name": "KOSPI"}]})
+    monkeypatch.setattr(main, "build_snapshot", lambda d: {"korea": [] if d.year < 2017 else [{"name": "KOSPI"}]})
     monkeypatch.setattr(main, "generate_report",
                         lambda d: calls.append(d) or {"as_of": d.isoformat(), "check": {"passed": d.day != 9}})
     monkeypatch.setattr(main, "load_report", saved.get)

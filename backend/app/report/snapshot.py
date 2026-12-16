@@ -1,33 +1,45 @@
-"""기준일(as_of)까지 공개된 숫자로 시장 스냅샷을 만듭니다. 숫자는 LLM이 아니라 이 코드가 계산합니다.
+"""아침 리포트용 시장 스냅샷. 숫자는 LLM이 아니라 이 코드가 계산합니다.
 
-시험: cd backend && .venv/bin/python -m app.report.snapshot 2026-11-28
+리포트 날짜 T(한국 장이 열리는 날) 아침 8시에 알 수 있는 값만 씁니다 (마감선).
+- 한국(지수·수급·환율·금리·물가·공시): 어제 = T 직전 한국 거래일(base_date)까지
+- 간밤 미국·글로벌: T 전날까지의 날짜이면서 T까지 공개된 값 (미국 장은 한국 시각 새벽에 끝남)
+  T 당일 날짜는 아예 안 보므로, T 오후에 끝나는 아시아 지수(닛케이 등)는 들어올 수 없습니다.
+
+시험: cd backend && .venv/bin/python -m app.report.snapshot 2026-11-30
 """
 import json
 import sys
-from datetime import date
+from datetime import date, timedelta
 
 import psycopg
 
 from app.config import DATABASE_URL, require
 
 # 화면 이름: series_key
-INDICES = {
+KOREA = {
     "KOSPI": "toss:KOSPI:closePrice",
     "KOSDAQ": "toss:KOSDAQ:closePrice",
     "원/달러": "ecos:usdkrw",
     "국고채 3년": "ecos:ktb_3y",
-    "S&P500": "fred:SP500",
-    "NASDAQ": "fred:NASDAQ",
+}
+OVERNIGHT = {  # 한국 시각 새벽에 끝나는 미국 장 (available_at = 날짜 + 1일)
+    "S&P500": "yf:^GSPC:close",
+    "NASDAQ": "yf:^IXIC:close",
+    "필라델피아 반도체": "yf:^SOX:close",
+    "MSCI 한국 ETF(EWY)": "yf:EWY:close",
     "VIX": "fred:VIX",
     "미 국채 10년": "fred:UST10Y",
+    "달러 인덱스": "yf:DX-Y.NYB:close",
     "WTI": "fred:WTI",
 }
+INDICES = {**KOREA, **OVERNIGHT}
 FLOWS = {  # (시장, 투자자): 순매수 (원)
     (m, who): f"toss:{m}:{key}_net"
     for m in ("KOSPI", "KOSDAQ")
     for who, key in (("외국인", "foreigner"), ("기관", "institution"), ("개인", "individual"))
 }
 BASE_RATE, CPI = "ecos:base_rate", "ecos:cpi"
+FRESH_DAYS = 7  # 이보다 오래된 값은 '어제·간밤' 표에 넣지 않음 (자료가 끊긴 시리즈)
 # 시황에 의미 있는 공시 종류: 제목에 이 말이 들어가면 셈
 KEY_FILINGS = {
     "공급계약": ("공급계약",), "유상증자": ("유상증자",), "자사주 취득": ("자기주식취득결정", "자기주식취득신탁계약체결"),
@@ -36,8 +48,9 @@ KEY_FILINGS = {
 }
 
 
-def latest_values(keys: list[str], as_of: date, n: int) -> dict[str, list[tuple[date, float]]]:
-    """시리즈마다 as_of까지 공개된 최근 n개 값을 최신순으로 돌려줍니다."""
+def latest_values(keys: list[str], as_of: date, n: int,
+                  available_by: date | None = None) -> dict[str, list[tuple[date, float]]]:
+    """시리즈마다 날짜 as_of 이하, available_by(없으면 as_of)까지 공개된 최근 n개 값을 최신순으로."""
     require("DATABASE_URL", DATABASE_URL)
     with psycopg.connect(DATABASE_URL) as conn:
         rows = conn.execute(
@@ -47,12 +60,20 @@ def latest_values(keys: list[str], as_of: date, n: int) -> dict[str, list[tuple[
                  from observations
                  where series_key = any(%s) and date <= %s and available_at <= %s) t
                where rn <= %s order by series_key, date desc""",
-            (keys, as_of, as_of, n),
+            (keys, as_of, available_by or as_of, n),
         ).fetchall()
     out: dict[str, list[tuple[date, float]]] = {k: [] for k in keys}
     for key, d, v in rows:
         out[key].append((d, float(v)))
     return out
+
+
+def prev_trading_day(report_date: date) -> date | None:
+    """리포트 날짜 직전 한국 거래일 (KOSPI 종가가 있는 마지막 날)."""
+    require("DATABASE_URL", DATABASE_URL)
+    with psycopg.connect(DATABASE_URL) as conn:
+        return conn.execute("select max(date) from observations where series_key = %s and date < %s",
+                            (KOREA["KOSPI"], report_date)).fetchone()[0]
 
 
 def index_row(name: str, vals: list[tuple[date, float]]) -> dict | None:
@@ -100,18 +121,31 @@ def latest_filings(as_of: date) -> dict | None:
     return {"date": day.isoformat(), **filing_summary(rows)} if rows else None
 
 
-def build_snapshot(as_of: date) -> dict:
-    """지수·환율·금리 변화, 시장별 투자자 순매수(억 원, 당일·5일 합), 기준금리·물가, 주요 공시를 모읍니다."""
-    vals = latest_values(list(INDICES.values()) + list(FLOWS.values()) + [BASE_RATE], as_of, 5)
-    cpi = latest_values([CPI], as_of, 13)[CPI]
-    indices = [r for name, key in INDICES.items() if (r := index_row(name, vals[key]))]
+def fresh_rows(names: dict[str, str], vals: dict, ref: date) -> list[dict]:
+    """표 행을 만들되 ref 보다 FRESH_DAYS 넘게 묵은 값은 뺍니다."""
+    rows = [index_row(name, vals[key]) for name, key in names.items()]
+    return [r for r in rows if r and (ref - date.fromisoformat(r["date"])).days <= FRESH_DAYS]
+
+
+def build_snapshot(report_date: date) -> dict:
+    """리포트 날짜 아침 기준: 어제 한국 장(지수·환율·금리, 투자자 순매수 억 원·5일 합, 기준금리·물가, 공시)과 간밤 미국·글로벌."""
+    base = prev_trading_day(report_date)
+    if base is None:
+        return {"report_date": report_date.isoformat(), "base_date": None,
+                "korea": [], "flows": [], "overnight": [], "macro": [], "filings": None}
+    kr = latest_values(list(KOREA.values()) + list(FLOWS.values()) + [BASE_RATE], base, 5)
+    cpi = latest_values([CPI], base, 13)[CPI]
+    # 간밤: T 전날까지의 날짜 + T까지 공개 → 미국 장은 들어오고, T 당일 아시아·한국 값은 못 들어옴
+    us = latest_values(list(OVERNIGHT.values()), report_date - timedelta(days=1), 2, available_by=report_date)
     flows = [
-        {"market": m, "who": who, "date": vals[key][0][0].isoformat(),
-         "net_eok": round(vals[key][0][1] / 1e8), "net_5d_eok": round(sum(v for _, v in vals[key]) / 1e8)}
-        for (m, who), key in FLOWS.items() if vals[key]
+        {"market": m, "who": who, "date": kr[key][0][0].isoformat(),
+         "net_eok": round(kr[key][0][1] / 1e8), "net_5d_eok": round(sum(v for _, v in kr[key]) / 1e8)}
+        for (m, who), key in FLOWS.items() if kr[key] and kr[key][0][0] == base
     ]
-    return {"as_of": as_of.isoformat(), "indices": indices, "flows": flows,
-            "macro": macro_rows(vals[BASE_RATE], cpi), "filings": latest_filings(as_of)}
+    return {"report_date": report_date.isoformat(), "base_date": base.isoformat(),
+            "korea": fresh_rows(KOREA, kr, base), "flows": flows,
+            "overnight": fresh_rows(OVERNIGHT, us, report_date),
+            "macro": macro_rows(kr[BASE_RATE], cpi), "filings": latest_filings(base)}
 
 
 if __name__ == "__main__":

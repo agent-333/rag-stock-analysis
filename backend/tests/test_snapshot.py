@@ -1,6 +1,7 @@
 """스냅샷의 물가 상승률 계산과 공시 요약을 확인합니다 (DB 없이)."""
 from datetime import date
 
+import app.report.snapshot as snapshot
 from app.report.graph import check_report
 from app.report.snapshot import filing_summary, macro_rows
 
@@ -22,8 +23,30 @@ def test_공시_요약은_종류별로_세고_해지는_빼고_예시는_중복�
 
 
 def test_공시_건수와_금리는_한줄요약에_써도_됨():
-    snap = {"indices": [], "flows": [], "macro": [{"value": 3.0}], "filings": {"counts": {"공급계약": 31}}}
-    draft = {"money_flow_one_line": "공급계약 공시 31건, 기준금리 3.0%", "drivers": [], "sectors": [], "risks": []}
+    snap = {"korea": [], "flows": [], "macro": [{"value": 3.0}], "filings": {"counts": {"공급계약": 31}}}
+    draft = {"one_line": "공급계약 공시 31건, 기준금리 3.0%", "yesterday": {"text": "", "sources": []},
+             "us_impact": {"text": "", "sources": []}, "factors": [], "sectors": [], "risks": []}
     assert check_report(draft, snap, {}) == []
-    draft["money_flow_one_line"] = "공급계약 공시 40건"
+    draft["one_line"] = "공급계약 공시 40건"
     assert check_report(draft, snap, {})
+
+
+def test_마감선_한국은_어제까지_간밤은_오늘_날짜_제외(monkeypatch):
+    calls = []
+    monkeypatch.setattr(snapshot, "prev_trading_day", lambda d: date(2026, 11, 27))
+    monkeypatch.setattr(snapshot, "latest_filings", lambda d: None)
+    monkeypatch.setattr(snapshot, "latest_values", lambda keys, as_of, n, available_by=None:
+                        calls.append((keys, as_of, available_by)) or {k: [] for k in keys})
+    s = snapshot.build_snapshot(date(2026, 11, 30))  # 월요일 아침
+    kr = next(c for c in calls if snapshot.KOREA["KOSPI"] in c[0])
+    us = next(c for c in calls if snapshot.OVERNIGHT["S&P500"] in c[0])
+    assert s["base_date"] == "2026-11-27" and kr[1:] == (date(2026, 11, 27), None)
+    # 간밤 값은 오늘(30일) 이전 날짜만: 오늘 오후에 끝나는 닛케이 등 아시아 장은 날짜가 30일이라 못 들어옴
+    assert us[1:] == (date(2026, 11, 29), date(2026, 11, 30))
+
+
+def test_오래된_값은_표에서_뺌():
+    vals = {"k": [(date(2026, 11, 10), 2.0), (date(2026, 11, 9), 1.0)],
+            "j": [(date(2026, 11, 27), 2.0), (date(2026, 11, 26), 1.0)]}
+    rows = snapshot.fresh_rows({"끊긴 자료": "k", "어제 자료": "j"}, vals, date(2026, 11, 27))
+    assert [r["name"] for r in rows] == ["어제 자료"]

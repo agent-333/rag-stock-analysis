@@ -31,7 +31,7 @@ def health() -> dict:
 def _cached_report(as_of: date) -> dict:
     """같은 기준일은 한 번만 만들어 DB(reports)에 저장합니다 (Claude 요금 절약).
 
-    오늘 날짜는 장중에 데이터가 바뀔 수 있어 저장하지 않고, 검수를 통과한 리포트만 저장합니다.
+    오늘 날짜는 간밤 미국 장 자료가 아직 다 안 들어왔을 수 있어 저장하지 않고, 검수를 통과한 리포트만 저장합니다.
     """
     if body := load_report(as_of):
         return body
@@ -42,12 +42,12 @@ def _cached_report(as_of: date) -> dict:
 
 
 @app.get("/report")
-def report(as_of: date = Query(description="기준일 YYYY-MM-DD. 이 날까지 공개된 숫자·문서만 씁니다")) -> dict:
-    """기준일의 시황 리포트 JSON (처음 요청은 30초 안팎 걸림)."""
+def report(as_of: date = Query(description="리포트 날짜 YYYY-MM-DD. 그날 아침 장 시작 전 기준 (어제 장 마감·간밤 미국 장까지)")) -> dict:
+    """그날 아침 장 시작 전 전망 리포트 JSON (처음 요청은 1분 안팎 걸림)."""
     if as_of > date.today():
         raise HTTPException(400, "기준일은 오늘 이후일 수 없습니다.")
-    if not build_snapshot(as_of)["indices"]:
-        raise HTTPException(404, "그 기준일에는 시장 데이터가 없습니다.")
+    if not build_snapshot(as_of)["korea"]:
+        raise HTTPException(404, "그 날짜 아침 리포트에 쓸 시장 데이터가 없습니다.")
     try:
         return _cached_report(as_of)
     except (RuntimeError, anthropic.APIError) as e:

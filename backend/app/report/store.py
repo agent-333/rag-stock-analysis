@@ -8,9 +8,10 @@ from app.config import DATABASE_URL
 
 
 def load_report(as_of: date) -> dict | None:
-    """저장된 리포트가 있으면 돌려줍니다."""
+    """저장된 아침 리포트가 있으면 돌려줍니다 (예전 저녁 형식은 무시하고 새로 만듦)."""
     with psycopg.connect(DATABASE_URL) as conn:
-        row = conn.execute("select body from reports where as_of = %s", (as_of,)).fetchone()
+        row = conn.execute("select body from reports where as_of = %s and body->>'format' = 'morning'",
+                           (as_of,)).fetchone()
     return row[0] if row else None
 
 
