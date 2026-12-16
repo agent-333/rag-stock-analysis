@@ -1,18 +1,23 @@
-from app.report.graph import check_report, pick_docs, route_after_check
+from datetime import date
+
+from app.report.graph import check_report, missing_dates, pick_docs, route_after_check
 
 SNAP = {
-    "indices": [{"name": "KOSPI", "close": 2510.32, "change": -45.9, "change_pct": -1.8}],
+    "base_date": "2026-11-27",
+    "korea": [{"name": "KOSPI", "close": 2510.32, "change": -45.9, "change_pct": -1.8}],
     "flows": [{"who": "외국인", "net_eok": -21000, "net_5d_eok": -35400}],
+    "overnight": [{"name": "필라델피아 반도체", "close": 5000.0, "change": 150.0, "change_pct": 3.1}],
 }
 
 
 def _draft(line: str, sources: list[str]) -> dict:
-    return {"money_flow_one_line": line, "drivers": [{"title": "t", "explanation": "e", "sources": sources}],
-            "sectors": [], "risks": []}
+    return {"one_line": line, "yesterday": {"text": "외국인 순매도가 컸다", "sources": []},
+            "us_impact": {"text": "간밤 반도체가 올랐다", "sources": []},
+            "factors": [{"title": "t", "explanation": "e", "sources": sources}], "sectors": [], "risks": []}
 
 
 def test_통과():
-    assert check_report(_draft("외국인 2.1조 원 순매도, KOSPI 1.8% 하락", ["a"]), SNAP, {"a": ""}) == []
+    assert check_report(_draft("외국인 2.1조 원 순매도, KOSPI 1.8% 하락, 간밤 반도체 3.1% 상승", ["a"]), SNAP, {"a": ""}) == []
 
 
 def test_없는_출처와_지어낸_숫자를_잡음():
@@ -32,7 +37,7 @@ def test_섹터도_출처_필수():
 
 def test_요인_숫자는_출처_문서에_있으면_통과():
     d = _draft("하락", ["a"])
-    d["drivers"][0]["explanation"] = "HBM 매출이 35% 늘었다"
+    d["factors"][0]["explanation"] = "HBM 매출이 35% 늘었다"
     assert check_report(d, SNAP, {"a": "HBM 매출 35% 증가"}) == []
     assert any("35%" in e for e in check_report(d, SNAP, {"a": "HBM 매출 증가"}))
 
@@ -44,6 +49,53 @@ def test_리스크_숫자와_단정_표현을_잡음():
     assert any("1,600원" in e for e in errs) and any("무조건" in e for e in errs)
 
 
+def test_해설_숫자도_검사():
+    d = _draft("하락", ["a"])
+    d["yesterday"]["text"] = "외국인 매도로 KOSPI가 5.5% 빠졌다"
+    assert any("어제 장 해설의 '5.5%'" in e for e in check_report(d, SNAP, {"a": ""}))
+
+
+def test_예측_숫자는_써도_되고_지어내면_잡음():
+    pred = {"base_close": 2510.32, "daily_move_pct": 1.2, "p_high_pct": 30,
+            "horizons": [{"h": 1, "q50": 2490.0, "q50_pct": -0.81, "range80": [2400.0, 2580.0], "range90": None}]}
+    snap = {**SNAP, "prediction": pred}
+    assert check_report(_draft("예측 중앙값은 어제보다 0.81% 낮고 하루 움직임은 ±1.2%", ["a"]), snap, {"a": ""}) == []
+    assert check_report(_draft("예측 중앙값은 어제보다 2.5% 낮다", ["a"]), snap, {"a": ""})
+
+
+def test_구간_이름은_그_구간이_있을_때만_통과():
+    pred = {"horizons": [{"h": 1, "q50": 2490.0, "q50_pct": -0.81, "range80": [2400.0, 2580.0], "range90": None}]}
+    snap = {**SNAP, "prediction": pred}
+    assert check_report(_draft("80% 구간은 2,400~2,580", ["a"]), snap, {"a": ""}) == []
+    assert any("90%" in e for e in check_report(_draft("90% 구간 안에서 움직일 수 있다", ["a"]), snap, {"a": ""}))
+
+
+def test_조_억_섞어_쓴_금액():
+    # 표: 외국인 -21,000억, 5일 합 -35,400억
+    assert check_report(_draft("외국인 2조 1,000억원 순매도, 5일 합 3조 5,400억원", ["a"]), SNAP, {"a": ""}) == []
+    assert any("3조 5,500억" in e for e in check_report(_draft("외국인 3조 5,500억원 순매도", ["a"]), SNAP, {"a": ""}))
+    d = _draft("하락", ["a"])
+    d["factors"][0]["explanation"] = "영업이익 1조 2,345억원"
+    assert check_report(d, SNAP, {"a": "영업이익은 1조 2,345억원으로"}) == []
+    assert check_report(d, SNAP, {"a": "영업이익 증가"})
+
+
+def test_어제보다_앞선_문서는_날짜를_밝혀야_함():
+    d = _draft("하락", ["a"])
+    d["yesterday"] = {"text": "반도체 고점 논란으로 외국인이 팔았다", "sources": ["old"]}
+    docs, dates = {"a": "", "old": ""}, {"old": date(2026, 11, 20)}
+    assert any("2026-11-20" in e for e in check_report(d, SNAP, docs, dates))
+    d["yesterday"]["text"] = "지난 11월 20일 리포트에 따르면 반도체 고점 논란이 있었다"
+    assert check_report(d, SNAP, docs, dates) == []
+
+
+def test_날짜는_숫자_경계로_찾고_어제_문서는_괜찮음():
+    base, old = date(2026, 11, 27), {"x": date(2026, 11, 1)}
+    assert missing_dates("지난 21일 리포트", ["x"], old, base) == [date(2026, 11, 1)]  # 1일 ≠ 21일
+    assert missing_dates("11/1 리포트에 따르면", ["x"], old, base) == []
+    assert missing_dates("어제 리포트", ["x"], {"x": base}, base) == []
+
+
 def test_문서별로_묶고_조각_2개까지():
     hits = [{"doc_id": "a", "title": "", "broker": "", "published_at": "", "score": s, "content": c}
             for s, c in [(0.9, "1"), (0.8, "2"), (0.7, "3")]]
@@ -53,7 +105,6 @@ def test_문서별로_묶고_조각_2개까지():
 
 
 def test_최근_리포트가_조금_덜_맞아도_앞선다():
-    from datetime import date
     hits = [{"doc_id": "old", "title": "", "broker": "", "published_at": date(2026, 11, 1), "score": 0.030, "content": "o"},
             {"doc_id": "new", "title": "", "broker": "", "published_at": date(2026, 12, 9), "score": 0.020, "content": "n"}]
     assert [d["doc_id"] for d in pick_docs(hits, date(2026, 12, 11))] == ["new", "old"]

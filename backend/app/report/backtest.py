@@ -1,7 +1,7 @@
 """지난 기간을 하루씩 '그날이었다면' 하고 돌려 보는 백테스트.
 
 1) 예측: 거래일마다 predict(d) 방향과 다음 거래일 실제 방향을 비교 (Claude 안 씀, 무료)
-2) 리포트: every 거래일마다 리포트를 만들어 검수 통과·미래 문서 누출·근거 신선도를 봄 (Claude 요금 듦)
+2) 리포트: every 거래일마다 그날 아침 리포트를 만들어 검수 통과·미래 문서 누출·근거 신선도를 봄 (Claude 요금 듦)
 
 실행: cd backend && .venv/bin/python -m app.report.backtest --start 2026-07-01 --end 2026-11-30 --every 5 \\
         --out ../docs/backtest-result.md
@@ -45,14 +45,15 @@ def score_predictions(closes: list[tuple[date, float]], predict_fn: Callable[[da
 
 
 def report_row(as_of: date) -> dict:
-    """리포트 1개를 만들거나(저장된 게 있으면 꺼내) 검수 결과와 근거 날짜를 요약합니다."""
+    """아침 리포트 1개를 만들거나(저장된 게 있으면 꺼내) 검수 결과와 근거 날짜를 요약합니다 (근거 나이는 어제 기준)."""
     t = time.time()
     body = load_report(as_of)
     if body is None:
         body = generate_report(as_of)
         if body["check"]["passed"]:
             save_report(as_of, body)
-    ages = [(as_of - date.fromisoformat(s["published_at"])).days for s in body["sources"]]
+    base = date.fromisoformat(body["base_date"])  # 어제보다 뒤에 나온 문서 = 미래 문서
+    ages = [(base - date.fromisoformat(s["published_at"])).days for s in body["sources"]]
     return {"as_of": as_of, "passed": body["check"]["passed"], "attempts": body["check"]["attempts"],
             "leaked": sum(a < 0 for a in ages), "n_sources": len(ages),
             "newest_age": min(ages, default=None), "mean_age": round(sum(ages) / len(ages), 1) if ages else None,
@@ -65,7 +66,7 @@ def to_markdown(args: argparse.Namespace, pred: dict, rows: list[dict]) -> str:
     lines = [f"# 백테스트 결과 ({args.start} ~ {args.end})", "",
              "## 1. 다음 날 KOSPI 방향 예측", "",
              "| 모델 | 맞힌 날 / 전체 | 적중률 |", "|---|---|---|",
-             f"| baseline-persistence (직전 방향 유지) | {pred['hits']} / {pred['n']} | {pct(pred['hits'], pred['n'])} |",
+             f"| predict() (예측팀 파일 값, 없는 날은 직전 방향 유지) | {pred['hits']} / {pred['n']} | {pct(pred['hits'], pred['n'])} |",
              f"| 비교: 항상 '상승' | {pred['always_up_hits']} / {pred['n']} | {pct(pred['always_up_hits'], pred['n'])} |",
              "", f"## 2. 리포트 품질 ({args.every}거래일마다 1개, {len(rows)}개)", "",
              "| 기준일 | 검수 통과 | 시도 | 근거 수 | 미래 문서 | 가장 최근 근거(일 전) | 근거 평균(일 전) | 초 |",
