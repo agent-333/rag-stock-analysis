@@ -23,7 +23,7 @@ def forecast_rows(base_date: date, index: str, path: Path | None = None) -> list
     path = path or DATA_DIR / "예측" / f"{index.lower()}_forecast.csv"
     if not path.is_file():
         return []
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:  # 엑셀로 저장한 파일 맨 앞 BOM 표시도 읽음
         rows = [r for r in csv.DictReader(f) if r["base_date"] == base_date.isoformat()]
     return sorted(rows, key=lambda r: int(r["h"]))
 
@@ -41,7 +41,7 @@ def summary_text(p: dict) -> str:
     if not p["horizons"] or p["horizons"][0]["h"] != 1:
         return "예측 모델 결과가 없어 '어제 방향이 이어진다'는 단순 기준선만 참고로 표시합니다."
     h1 = p["horizons"][0]
-    word = "높음" if h1["q50_pct"] >= 0 else "낮음"
+    word = "높음" if p["direction"] == "up" else "낮음"  # 0.00%처럼 반올림돼도 방향과 같은 말
     t = h1["target_date"][5:].replace("-", "/")
     s = f"오늘({t}) {p['index']} 예측 중앙값 {h1['q50']:,.0f} (어제 종가보다 {abs(h1['q50_pct']):.2f}% {word})."
     for key, label in (("range80", "80%"), ("range90", "90%")):
@@ -77,7 +77,9 @@ def model_forecast(index: str, base_date: date, base_close: float, rows: list[di
 def predict(base_date: date, index: str = "KOSPI") -> dict:
     """base_date 장 마감까지의 자료로 낸 예측. 예측팀 결과 파일이 있으면 그 값, 없으면 기준선."""
     vals = latest_values([INDICES[index]], base_date, 2)[INDICES[index]]
-    if (rows := forecast_rows(base_date, index)) and vals and vals[0][0] == base_date:
+    rows = forecast_rows(base_date, index)
+    # 오늘(D+1) 중앙값이 있어야 모델 칸을 씀 (없으면 방향·문장이 비어 헷갈림)
+    if vals and vals[0][0] == base_date and any(int(r["h"]) == 1 and _num(r["q50"]) is not None for r in rows):
         return model_forecast(index, base_date, vals[0][1], rows)
     # shortcut: '직전 하루 방향이 이어진다'는 단순 기준선, 예측팀 파일에 그날 행이 없을 때만
     direction = None if len(vals) < 2 else ("up" if vals[0][1] >= vals[1][1] else "down")

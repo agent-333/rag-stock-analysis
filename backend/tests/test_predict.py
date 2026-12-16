@@ -31,3 +31,21 @@ def test_파일이_없으면_기준선(monkeypatch, tmp_path):
     p = predict_mod.predict(date(2026, 11, 27))
     assert p["model"] == "baseline-persistence" and p["direction"] == "up" and p["horizons"] == []
     assert "기준선" in p["summary"]
+
+
+def test_오늘_중앙값이_비면_기준선(monkeypatch, tmp_path):
+    (tmp_path / "예측").mkdir()
+    (tmp_path / "예측" / "kospi_forecast.csv").write_text(
+        CSV.splitlines()[0] + "\n2026-11-27,1,2026-11-30,1,2,,4,5,lgbm,,\n2026-11-27,5,2026-12-04,1,2,3,4,5,lgbm,,\n",
+        encoding="utf-8")
+    monkeypatch.setattr(predict_mod, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(predict_mod, "latest_values",
+                        lambda keys, d, n: {keys[0]: [(d, 101.0), (date(2026, 11, 26), 100.0)]})
+    assert predict_mod.predict(date(2026, 11, 27))["model"] == "baseline-persistence"
+
+
+def test_엑셀_저장_파일도_읽고_조금_낮으면_0퍼센트라도_낮음(tmp_path):
+    f = tmp_path / "kospi_forecast.csv"
+    f.write_text("﻿" + CSV.replace("4958,4976,5180", "4958,4976,5221"), encoding="utf-8")  # 맨 앞 BOM
+    p = model_forecast("KOSPI", date(2026, 11, 30), 5221.17, forecast_rows(date(2026, 11, 30), "KOSPI", f))
+    assert p["direction"] == "down" and "0.00% 낮음" in p["summary"]

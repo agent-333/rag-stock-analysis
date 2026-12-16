@@ -121,12 +121,24 @@ def _ask(schema: type[BaseModel], prompt: str, effort: str, system: str) -> Base
 
 
 # ---------- 코드로 하는 검수 ----------
-NUM_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(%|%p|조|억|원|pt|bp|건)")
+NUM_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(%p|%|조|억|원|pt|bp|건)")
 JO_EOK_RE = re.compile(r"(?<![\d.,])(\d[\d,]*)\s*조\s*(\d[\d,]*)\s*억")  # '2조 2,935억' = 22,935억
 
 
 def _jo_eok(jo: str, eok: str) -> float:
     return int(jo.replace(",", "")) * 10000 + int(eok.replace(",", ""))
+
+
+def _near(a: float, x: float, dec: int) -> bool:
+    """a 를 소수 dec 자리로 반올림하면 x 가 되는지 (1.25 → 1.2·1.3 둘 다 인정, 부동소수 오차 허용)."""
+    return abs(a - x) <= 0.5 * 10 ** -dec + 1e-9
+
+
+def range_label_re(snapshot: dict) -> re.Pattern:
+    """'80% 구간'·'90% 범위'처럼 모델 예측에 실제로 있는 구간의 이름 (숫자 검사에서 빼려고)."""
+    hs = (snapshot.get("prediction") or {}).get("horizons", [])
+    levels = "|".join(str(lvl) for lvl, k in ((80, "range80"), (90, "range90")) if any(h[k] for h in hs))
+    return re.compile(rf"(?<![\d.])(?:{levels or '(?!)'})%(?=\s*(?:구간|범위))")
 
 
 def allowed_numbers(snapshot: dict) -> list[float]:
@@ -137,12 +149,11 @@ def allowed_numbers(snapshot: dict) -> list[float]:
     for f in snapshot.get("flows", []):
         for eok in (f["net_eok"], f["net_5d_eok"]):
             nums += [abs(eok), abs(eok) / 1e4]  # 억, 조
-    nums += [m["value"] for m in snapshot.get("macro", [])]
+    nums += [abs(m["value"]) for m in snapshot.get("macro", [])]  # 물가 -0.3% 는 글에서 '0.3% 하락'
     nums += list((snapshot.get("filings") or {}).get("counts", {}).values())
     p = snapshot.get("prediction") or {}
     for h in p.get("horizons", []):
         nums += [h["q50"], abs(h["q50_pct"]), *(h["range80"] or []), *(h["range90"] or [])]
-    nums += [lvl for lvl, k in ((80, "range80"), (90, "range90")) if any(h[k] for h in p.get("horizons", []))]  # 구간 이름
     nums += [abs(p[k]) for k in ("base_close", "daily_move_pct", "p_high_pct") if p.get(k) is not None]
     return nums
 
@@ -155,19 +166,19 @@ def doc_numbers(text: str) -> list[float]:
 
 def unknown_numbers(text: str, allowed: list[float]) -> list[str]:
     """글 속 '숫자+단위' 중 allowed 에 없는 것 (소수 자릿수까지 반올림해 비교)."""
-    bad = [f"{j}조 {e}억" for j, e in JO_EOK_RE.findall(text) if not any(round(a) == _jo_eok(j, e) for a in allowed)]
+    bad = [f"{j}조 {e}억" for j, e in JO_EOK_RE.findall(text) if not any(_near(a, _jo_eok(j, e), 0) for a in allowed)]
     for raw, unit in NUM_RE.findall(JO_EOK_RE.sub(" ", text)):
         x = float(raw.replace(",", ""))
         dec = len(raw.split(".")[1]) if "." in raw else 0
-        if not any(round(a, dec) == x for a in allowed):
+        if not any(_near(a, x, dec) for a in allowed):
             bad.append(f"{raw}{unit}")
     return bad
 
 
 def missing_dates(text: str, sources: list[str], doc_dates: dict[str, date], base: date) -> list[date]:
-    """어제(base)보다 앞선 출처 문서인데 글에 그 날짜(○일 또는 ○/○)를 밝히지 않은 것."""
+    """어제(base)보다 앞선 출처 문서인데 글에 그 날짜('○월 ○일' 또는 '○/○')를 밝히지 않은 것."""
     return sorted({d for s in sources if (d := doc_dates.get(s)) and d < base
-                   and not re.search(rf"(?<!\d){d.day}일|(?<!\d){d.month}/{d.day}(?!\d)", text)})
+                   and not re.search(rf"(?<!\d){d.month}월\s*{d.day}일|(?<!\d){d.month}/{d.day}(?!\d)", text)})
 
 
 OVERCONFIDENT = ("무조건", "반드시", "확실히", "틀림없")  # 멘토링 12/14: 과도한 단정 표현 금지
@@ -183,6 +194,8 @@ def check_report(draft: dict, snapshot: dict, docs: dict[str, str],
     """
     errors = []
     allowed = allowed_numbers(snapshot)
+    range_names = range_label_re(snapshot)
+    unknown = lambda text, ok: unknown_numbers(range_names.sub(" ", text), ok)  # 구간 이름 '90%'는 숫자 검사에서 뺌
     notes = [("어제 장 해설", draft["yesterday"]), ("간밤 미국 영향", draft["us_impact"])]
     items = [(f"요인 '{i['title']}'", f"{i['title']} {i['explanation']}", i["sources"]) for i in draft["factors"]]
     items += [(f"섹터 '{i['name']}'", f"{i['name']} {i['view']}", i["sources"]) for i in draft["sectors"]]
@@ -190,14 +203,14 @@ def check_report(draft: dict, snapshot: dict, docs: dict[str, str],
     for label, text, sources in items + [(k, n["text"], n["sources"]) for k, n in notes]:
         errors += [f"'{s}'는 참고 문서 목록에 없는 doc_id입니다." for s in sources if s not in docs]
         ok = allowed + [n for s in sources for n in doc_numbers(docs.get(s, ""))]
-        errors += [f"{label}의 '{b}'은 표·예측에도 출처 문서에도 없는 숫자입니다." for b in unknown_numbers(text, ok)]
+        errors += [f"{label}의 '{b}'은 표·예측에도 출처 문서에도 없는 숫자입니다." for b in unknown(text, ok)]
     if doc_dates and snapshot.get("base_date"):
         base = date.fromisoformat(snapshot["base_date"])
         errors += [f"{k}이 어제({base})보다 앞선 {d} 문서를 쓰면서 날짜를 밝히지 않았습니다. "
                    f"'{d.month}월 {d.day}일 리포트에 따르면'처럼 쓰고 어제 움직임의 원인으로 단정하지 마세요."
                    for k, n in notes for d in missing_dates(n["text"], n["sources"], doc_dates, base)]
-    errors += [f"한 줄 요약의 '{b}'은 표·예측에 없는 숫자입니다." for b in unknown_numbers(draft["one_line"], allowed)]
-    errors += [f"리스크의 '{b}'은 표·예측에 없는 숫자입니다." for r in draft["risks"] for b in unknown_numbers(r, allowed)]
+    errors += [f"한 줄 요약의 '{b}'은 표·예측에 없는 숫자입니다." for b in unknown(draft["one_line"], allowed)]
+    errors += [f"리스크의 '{b}'은 표·예측에 없는 숫자입니다." for r in draft["risks"] for b in unknown(r, allowed)]
     texts = [draft["one_line"], *draft["risks"], *(n["text"] for _, n in notes), *(t for _, t, _ in items)]
     errors += [f"과도한 단정 표현 '{w}'을 빼고 가능성으로 써 주세요." for w in OVERCONFIDENT if any(w in t for t in texts)]
     return errors
@@ -267,7 +280,8 @@ def draft_node(s: State) -> State:
                f"\n[이전 초안]\n{json.dumps(s['draft'], ensure_ascii=False)}")
     korea = {k: snap[k] for k in ("korea", "flows", "macro", "filings")}
     prompt = (f"[어제({snap['base_date']}) 한국 장]\n{json.dumps(korea, ensure_ascii=False)}\n\n"
-              f"[간밤 미국·글로벌 (한국 시각 오늘 새벽 마감)]\n{json.dumps(snap['overnight'], ensure_ascii=False)}\n\n"
+              "[간밤 미국·글로벌 (어제 한국 장 마감 뒤 열린 미국 장. 변화는 since 종가 대비 누적, 미국 휴장이면 행 없음)]\n"
+              f"{json.dumps(snap['overnight'], ensure_ascii=False)}\n\n"
               f"[모델 예측]\n{json.dumps(s['prediction'], ensure_ascii=False)}\n\n"
               f"[참고 문서]\n{_docs_text(s['docs'])}{fix}\n\n"
               f"위 자료로 오늘({snap['report_date']}) 아침 장 시작 전 리포트를 써라. "

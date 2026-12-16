@@ -224,7 +224,7 @@ def to_markdown(args: argparse.Namespace, cmp_rows: list[dict], crit: dict, outl
         lines += ["", f"- 순위 1: **{sum(r['rank'] == 1 for r in cmp_rows)} / {n}** (우연이면 약 1개)",
                   f"- 평균 순위: **{sum(r['rank'] for r in cmp_rows) / n:.1f}** (우연이면 {(n + 1) / 2:.1f})",
                   f"- 유사도 평균: 자기 날짜 {sum(r['own'] for r in cmp_rows) / n:.3f} / 다른 날 "
-                  f"{sum(r['others'] for r in cmp_rows) / n:.3f}"]
+                  + (f"{sum(r['others'] for r in cmp_rows) / n:.3f}" if n > 1 else "-")]  # 리포트 1개면 다른 날 없음
     if crit:
         lines += ["", "## 2. Critic 채점 (LLM-as-a-Judge, Pointwise 10점)", "",
                   "정답이 없으니 기준표로 항목마다 따로 채점합니다. 평균은 앞 6개 항목, '실제 일치'는 위 1번 정답지와 비교한 점수입니다.",

@@ -68,6 +68,17 @@ def test_구간_이름은_그_구간이_있을_때만_통과():
     snap = {**SNAP, "prediction": pred}
     assert check_report(_draft("80% 구간은 2,400~2,580", ["a"]), snap, {"a": ""}) == []
     assert any("90%" in e for e in check_report(_draft("90% 구간 안에서 움직일 수 있다", ["a"]), snap, {"a": ""}))
+    pred["horizons"][0]["range90"] = [2380.0, 2600.0]
+    assert check_report(_draft("90% 범위는 2,380~2,600", ["a"]), snap, {"a": ""}) == []
+    # 구간 이름이 아닌 90 은 여전히 검사
+    assert any("90억" in e for e in check_report(_draft("외국인 90억원 순매수", ["a"]), snap, {"a": ""}))
+
+
+def test_반올림_방식이_달라도_통과_물가_하락도_통과():
+    snap = {**SNAP, "overnight": [{"name": "NASDAQ", "close": 100.0, "change": 1.25, "change_pct": 1.25}],
+            "macro": [{"value": -0.3}]}
+    assert check_report(_draft("나스닥 1.3% 상승, 물가 0.3% 하락", ["a"]), snap, {"a": ""}) == []
+    assert any("0.25%p" in e for e in check_report(_draft("금리 0.25%p 상승", ["a"]), SNAP, {"a": ""}))
 
 
 def test_조_억_섞어_쓴_금액():
@@ -93,6 +104,8 @@ def test_날짜는_숫자_경계로_찾고_어제_문서는_괜찮음():
     base, old = date(2026, 11, 27), {"x": date(2026, 11, 1)}
     assert missing_dates("지난 21일 리포트", ["x"], old, base) == [date(2026, 11, 1)]  # 1일 ≠ 21일
     assert missing_dates("11/1 리포트에 따르면", ["x"], old, base) == []
+    assert missing_dates("11월 1일 리포트에 따르면", ["x"], old, base) == []
+    assert missing_dates("최근 1일 동안", ["x"], old, base) == [date(2026, 11, 1)]  # 월 없는 '1일'은 날짜가 아님
     assert missing_dates("어제 리포트", ["x"], {"x": base}, base) == []
 
 
