@@ -80,15 +80,18 @@ def _system(as_of: str) -> str:
 2. 해석과 근거는 [참고 문서]에서만 가져오고, 쓴 문서의 doc_id를 sources에 넣는다. 목록에 없는 doc_id는 쓰지 않는다.
 3. {as_of} 이후의 일은 모른다. 학습으로 알고 있는 그 이후 정보는 쓰지 않는다.
 4. 문서 문장을 그대로 옮기지 말고 요약해서 쓴다.
-5. 한국어, 짧고 쉬운 문장."""
+5. 한국어, 짧고 쉬운 문장.
+6. 요인·섹터 설명의 숫자는 스냅샷이나 그 항목 sources 문서에 있는 것만 쓴다.
+7. '무조건', '반드시', '확실히' 같은 단정 대신 '~할 수 있다', '~라는 시각이 있다'처럼 가능성으로 쓴다.
+8. 참고 문서의 date가 오늘보다 앞서면 그 문서는 오늘 움직임의 원인이 아니라 배경이다. '지난 ○일 리포트에 따르면'처럼 날짜를 밝히고, 오늘 등락의 원인으로 단정하지 않는다."""
 
 
-def _ask(schema: type[BaseModel], as_of: str, prompt: str, effort: str) -> BaseModel:
+def _ask(schema: type[BaseModel], as_of: str, prompt: str, effort: str, system: str | None = None) -> BaseModel:
     """Claude에 묻고 정해진 모양(schema)으로 받습니다. 웹 검색 도구는 주지 않습니다."""
     resp = _client().beta.messages.parse(
         model=MODEL,
         max_tokens=16000,
-        system=_system(as_of),
+        system=system or _system(as_of),
         messages=[{"role": "user", "content": prompt}],
         output_format=schema,
         output_config={"effort": effort},
@@ -117,22 +120,46 @@ def allowed_numbers(snapshot: dict) -> list[float]:
     return nums
 
 
-def check_report(draft: dict, snapshot: dict, doc_ids: set[str]) -> list[str]:
-    """틀린 점 목록을 돌려줍니다. 빈 목록이면 통과."""
-    errors = []
-    for kind in ("drivers", "sectors"):
-        for item in draft[kind]:
-            if kind == "drivers" and not item["sources"]:
-                errors.append(f"요인 '{item['title']}'에 출처가 없습니다.")
-            for s in item["sources"]:
-                if s not in doc_ids:
-                    errors.append(f"'{s}'는 참고 문서 목록에 없는 doc_id입니다.")
-    allowed = allowed_numbers(snapshot)
-    for raw, unit in NUM_RE.findall(draft["money_flow_one_line"]):
+def doc_numbers(text: str) -> list[float]:
+    """문서 본문에 나온 모든 숫자."""
+    return [float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)]
+
+
+def unknown_numbers(text: str, allowed: list[float]) -> list[str]:
+    """글 속 '숫자+단위' 중 allowed 에 없는 것 (소수 자릿수까지 반올림해 비교)."""
+    bad = []
+    for raw, unit in NUM_RE.findall(text):
         x = float(raw.replace(",", ""))
         dec = len(raw.split(".")[1]) if "." in raw else 0
         if not any(round(a, dec) == x for a in allowed):
-            errors.append(f"한 줄 요약의 '{raw}{unit}'은 스냅샷에 없는 숫자입니다.")
+            bad.append(f"{raw}{unit}")
+    return bad
+
+
+OVERCONFIDENT = ("무조건", "반드시", "확실히", "틀림없")  # 멘토링 12/14: 과도한 단정 표현 금지
+
+
+def check_report(draft: dict, snapshot: dict, docs: dict[str, str]) -> list[str]:
+    """틀린 점 목록을 돌려줍니다. 빈 목록이면 통과. docs = {doc_id: LLM에 보여 준 문서 본문}.
+
+    출처 태그: 요인·섹터마다 sources 필수, 목록에 있는 doc_id 만.
+    숫자: 한 줄 요약·리스크는 스냅샷 값만, 요인·섹터는 스냅샷 + 그 항목 출처 문서에 나온 값만.
+    """
+    errors = []
+    allowed = allowed_numbers(snapshot)
+    items = [("요인", i["title"], f"{i['title']} {i['explanation']}", i["sources"]) for i in draft["drivers"]]
+    items += [("섹터", i["name"], f"{i['name']} {i['view']}", i["sources"]) for i in draft["sectors"]]
+    for kind, name, text, sources in items:
+        if not sources:
+            errors.append(f"{kind} '{name}'에 출처가 없습니다.")
+        errors += [f"'{s}'는 참고 문서 목록에 없는 doc_id입니다." for s in sources if s not in docs]
+        ok = allowed + [n for s in sources for n in doc_numbers(docs.get(s, ""))]
+        errors += [f"{kind} '{name}'의 '{b}'은 스냅샷에도 출처 문서에도 없는 숫자입니다." for b in unknown_numbers(text, ok)]
+    errors += [f"한 줄 요약의 '{b}'은 스냅샷에 없는 숫자입니다."
+               for b in unknown_numbers(draft["money_flow_one_line"], allowed)]
+    errors += [f"리스크의 '{b}'은 스냅샷에 없는 숫자입니다." for r in draft["risks"] for b in unknown_numbers(r, allowed)]
+    texts = [draft["money_flow_one_line"], *draft["risks"], *(t for _, _, t, _ in items)]
+    errors += [f"과도한 단정 표현 '{w}'을 빼고 가능성으로 써 주세요." for w in OVERCONFIDENT if any(w in t for t in texts)]
     return errors
 
 
@@ -199,7 +226,7 @@ def draft_node(s: State) -> State:
 
 
 def check_node(s: State) -> State:
-    errors = check_report(s["draft"], s["snapshot"], {d["doc_id"] for d in s["docs"]})
+    errors = check_report(s["draft"], s["snapshot"], {d["doc_id"]: "\n".join(d["chunks"]) for d in s["docs"]})
     return {"errors": errors, "attempts": s["attempts"] + 1}
 
 

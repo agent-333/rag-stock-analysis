@@ -24,6 +24,6 @@ def test_공시_요약은_종류별로_세고_해지는_빼고_예시는_중복�
 def test_공시_건수와_금리는_한줄요약에_써도_됨():
     snap = {"indices": [], "flows": [], "macro": [{"value": 3.0}], "filings": {"counts": {"공급계약": 31}}}
     draft = {"money_flow_one_line": "공급계약 공시 31건, 기준금리 3.0%", "drivers": [], "sectors": [], "risks": []}
-    assert check_report(draft, snap, set()) == []
+    assert check_report(draft, snap, {}) == []
     draft["money_flow_one_line"] = "공급계약 공시 40건"
-    assert check_report(draft, snap, set())
+    assert check_report(draft, snap, {})

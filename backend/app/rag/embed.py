@@ -13,7 +13,11 @@ def _model() -> SentenceTransformer:
     return m
 
 
+def vectors(texts: list[str], batch_size: int = 32):
+    """글 목록을 길이 1로 맞춘 벡터(numpy 배열)로 바꿉니다. 두 벡터의 곱 = 코사인 유사도."""
+    return _model().encode(texts, batch_size=batch_size, normalize_embeddings=True)
+
+
 def embed(texts: list[str], batch_size: int = 32) -> list[str]:
     """글 목록을 벡터로 바꿔 DB 에 바로 넣을 수 있는 '[0.1,0.2,...]' 문자열로 돌려줍니다."""
-    vecs = _model().encode(texts, batch_size=batch_size, normalize_embeddings=True)
-    return ["[" + ",".join(f"{x:.4f}" for x in v) + "]" for v in vecs]
+    return ["[" + ",".join(f"{x:.4f}" for x in v) + "]" for v in vectors(texts, batch_size)]

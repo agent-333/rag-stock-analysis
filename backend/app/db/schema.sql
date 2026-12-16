@@ -1,5 +1,5 @@
 -- 시황 리포트 RAG DB 설계 (docs/rag-report-design.md 4장)
--- 적용 방법: Supabase 대시보드 → SQL Editor에 이 파일 전체를 붙여넣고 Run.
+-- 적용 방법(로컬 PostgreSQL 18 + pgvector): docs/local-db.md 참고. psql -d rag_stock -f backend/app/db/schema.sql
 -- 여러 번 실행해도 안전합니다 (if not exists / create or replace).
 
 create extension if not exists vector with schema extensions;
@@ -56,7 +56,7 @@ create table if not exists chunks (
 );
 create index if not exists chunks_fts_idx on chunks using gin (fts);
 create index if not exists chunks_published_idx on chunks (published_at);
--- shortcut: 벡터 인덱스(HNSW) 없이 전부 비교(정확 검색). 무료 500MB 용량 절약 + as_of 필터가 정확함.
+-- shortcut: 벡터 인덱스(HNSW) 없이 전부 비교(정확 검색). as_of 필터가 정확하고 로컬에서 0.1초대.
 --           조각이 10만 개를 넘어 검색이 1초 이상 걸리면 HNSW 인덱스 추가.
 
 -- DART 공시 목록 (원문 없이 제목만). 접수일 당일 공개되므로 rcept_dt 가 곧 available_at.
@@ -78,7 +78,7 @@ create table if not exists reports (
   created_at timestamptz not null default now()
 );
 
--- Supabase 공개 API(anon 키)로는 못 읽게 막음. 백엔드는 postgres 계정으로 접속하므로 영향 없음.
+-- 나중에 클라우드(Supabase 등)로 옮길 때 공개 API로 못 읽게 막아 둠. 로컬에서는 영향 없음.
 alter table series       enable row level security;
 alter table observations enable row level security;
 alter table documents    enable row level security;
