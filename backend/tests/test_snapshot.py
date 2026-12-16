@@ -45,6 +45,29 @@ def test_마감선_한국은_어제까지_간밤은_오늘_날짜_제외(monkeyp
     assert us[1:] == (date(2026, 11, 29), date(2026, 11, 30))
 
 
+def test_간밤_변화는_어제_한국_장_전에_끝난_미국_종가_대비():
+    # 10/9 한국 휴장 → 10/12 아침: 10/8·10/9 미국 장 둘 다 어제(10/8) 한국 장 뒤에 열림 → 10/7 종가 대비 누적
+    ewy = [(date(2026, 10, 9), 177.24), (date(2026, 10, 8), 176.29), (date(2026, 10, 7), 183.69)]
+    r = snapshot.overnight_row("EWY", ewy, date(2026, 10, 8))
+    assert (r["date"], r["since"], r["change_pct"]) == ("2026-10-09", "2026-10-07", -3.51)
+    # 평일: 어제 미국 장 하루치
+    us = [(date(2026, 11, 24), 101.0), (date(2026, 11, 23), 100.0)]
+    assert snapshot.overnight_row("S&P500", us, date(2026, 11, 24))["change_pct"] == 1.0
+    # 11/26 미국 휴장(추수감사절) → 11/27 아침: 11/25 장은 어제(11/26) 한국 장이 이미 반영 → 행 없음
+    us = [(date(2026, 11, 25), 101.0), (date(2026, 11, 24), 100.0)]
+    assert snapshot.overnight_row("S&P500", us, date(2026, 11, 26)) is None
+
+
+def test_묵은_공시는_어제_것처럼_보이지_않음(monkeypatch):
+    monkeypatch.setattr(snapshot, "prev_trading_day", lambda d: date(2026, 12, 11))
+    monkeypatch.setattr(snapshot, "latest_values", lambda keys, as_of, n, available_by=None: {k: [] for k in keys})
+    fake = lambda day: (lambda d: {"date": day, "counts": {}, "kospi_examples": []})
+    monkeypatch.setattr(snapshot, "latest_filings", fake("2026-11-30"))  # 공시 자료가 11/30에서 끊김
+    assert snapshot.build_snapshot(date(2026, 12, 14))["filings"] is None
+    monkeypatch.setattr(snapshot, "latest_filings", fake("2026-12-11"))
+    assert snapshot.build_snapshot(date(2026, 12, 14))["filings"]["date"] == "2026-12-11"
+
+
 def test_오래된_값은_표에서_뺌():
     vals = {"k": [(date(2026, 11, 10), 2.0), (date(2026, 11, 9), 1.0)],
             "j": [(date(2026, 11, 27), 2.0), (date(2026, 11, 26), 1.0)]}

@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import ANTHROPIC_API_KEY, DATABASE_URL, FRONTEND_ORIGINS, require
 from app.report.graph import generate_report
-from app.report.snapshot import build_snapshot
+from app.report.snapshot import build_snapshot, has_close
 from app.report.store import load_report, save_report
 
 require("DATABASE_URL", DATABASE_URL)  # 키가 없으면 요청 중이 아니라 서버 켤 때 바로 알려 줌
@@ -46,6 +46,11 @@ def report(as_of: date = Query(description="리포트 날짜 YYYY-MM-DD. 그날 
     """그날 아침 장 시작 전 전망 리포트 JSON (처음 요청은 1분 안팎 걸림)."""
     if as_of > date.today():
         raise HTTPException(400, "기준일은 오늘 이후일 수 없습니다.")
+    if as_of.weekday() >= 5:
+        raise HTTPException(400, "주말에는 한국 장이 열리지 않아 아침 리포트가 없습니다.")
+    # 지난 날짜는 그날 종가가 있어야 함: 휴장일이거나 자료가 아직 안 들어왔으면 '어제'를 잘못 잡아 저장하게 됨
+    if as_of < date.today() and not has_close(as_of):
+        raise HTTPException(404, "그 날짜는 한국 장이 열리지 않았거나 아직 시장 자료가 들어오지 않았습니다.")
     if not build_snapshot(as_of)["korea"]:
         raise HTTPException(404, "그 날짜 아침 리포트에 쓸 시장 데이터가 없습니다.")
     try:

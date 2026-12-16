@@ -1,4 +1,6 @@
 """Claude·DB를 부르지 않도록 가짜 함수로 바꿔서 API 규칙만 시험합니다."""
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,6 +15,8 @@ def fake(monkeypatch):
     calls.clear()
     saved.clear()
     monkeypatch.setattr(main, "build_snapshot", lambda d: {"korea": [] if d.year < 2017 else [{"name": "KOSPI"}]})
+    # 12/11 은 아직 종가 자료가 안 들어온 날로 침
+    monkeypatch.setattr(main, "has_close", lambda d: d.year >= 2017 and d != date(2026, 12, 11))
     monkeypatch.setattr(main, "generate_report",
                         lambda d: calls.append(d) or {"as_of": d.isoformat(), "check": {"passed": d.day != 9}})
     monkeypatch.setattr(main, "load_report", saved.get)
@@ -45,6 +49,16 @@ def test_미래_날짜는_거절():
 
 def test_데이터_없는_날짜():
     assert client.get("/report", params={"as_of": "2010-01-04"}).status_code == 404
+
+
+def test_주말은_거절():
+    assert client.get("/report", params={"as_of": "2026-12-12"}).status_code == 400  # 토요일
+
+
+def test_그날_종가가_아직_없는_지난_날짜는_만들지_않음():
+    # 자료가 늦게 들어오면 '어제'를 더 앞 날짜로 잘못 잡은 리포트가 저장될 수 있음
+    assert client.get("/report", params={"as_of": "2026-12-11"}).status_code == 404
+    assert not calls
 
 
 def test_날짜_형식_오류():

@@ -4,6 +4,7 @@
 - 한국(지수·수급·환율·금리·물가·공시): 어제 = T 직전 한국 거래일(base_date)까지
 - 간밤 미국·글로벌: T 전날까지의 날짜이면서 T까지 공개된 값 (미국 장은 한국 시각 새벽에 끝남)
   T 당일 날짜는 아예 안 보므로, T 오후에 끝나는 아시아 지수(닛케이 등)는 들어올 수 없습니다.
+  변화는 어제 한국 장 전에 끝난 마지막 미국 종가 대비 (연휴 뒤엔 여러 날 누적, 미국 휴장이면 행 없음).
 
 시험: cd backend && .venv/bin/python -m app.report.snapshot 2026-11-30
 """
@@ -127,6 +128,19 @@ def fresh_rows(names: dict[str, str], vals: dict, ref: date) -> list[dict]:
     return [r for r in rows if r and (ref - date.fromisoformat(r["date"])).days <= FRESH_DAYS]
 
 
+def overnight_row(name: str, vals: list[tuple[date, float]], base: date) -> dict | None:
+    """어제(base) 한국 장 마감 뒤 열린 미국 장들의 누적 변화 (vals 는 최신순).
+
+    미국 X일 장은 한국 시각 X+1일 새벽에 끝나므로, X >= base 인 장만 어제 한국 장이 못 본 장입니다.
+    비교 기준은 base 전에 끝난 마지막 장 (since). 연휴 뒤엔 여러 날 치가 합쳐지고, 그런 장이 없으면(미국 휴장) 행을 뺍니다.
+    """
+    after = [v for v in vals if v[0] >= base]
+    before = [v for v in vals if v[0] < base]
+    if not after or not before:
+        return None
+    return {**index_row(name, [after[0], before[0]]), "since": before[0][0].isoformat()}
+
+
 def build_snapshot(report_date: date) -> dict:
     """리포트 날짜 아침 기준: 어제 한국 장(지수·환율·금리, 투자자 순매수 억 원·5일 합, 기준금리·물가, 공시)과 간밤 미국·글로벌."""
     base = prev_trading_day(report_date)
@@ -135,17 +149,29 @@ def build_snapshot(report_date: date) -> dict:
                 "korea": [], "flows": [], "overnight": [], "macro": [], "filings": None}
     kr = latest_values(list(KOREA.values()) + list(FLOWS.values()) + [BASE_RATE], base, 5)
     cpi = latest_values([CPI], base, 13)[CPI]
-    # 간밤: T 전날까지의 날짜 + T까지 공개 → 미국 장은 들어오고, T 당일 아시아·한국 값은 못 들어옴
-    us = latest_values(list(OVERNIGHT.values()), report_date - timedelta(days=1), 2, available_by=report_date)
+    # 간밤: T 전날까지의 날짜 + T까지 공개 → 미국 장은 들어오고, T 당일 아시아·한국 값은 못 들어옴.
+    # 15개: 긴 연휴(추석 등) 뒤에도 비교 기준(어제 전 마지막 장)이 남도록
+    us = latest_values(list(OVERNIGHT.values()), report_date - timedelta(days=1), 15, available_by=report_date)
     flows = [
         {"market": m, "who": who, "date": kr[key][0][0].isoformat(),
          "net_eok": round(kr[key][0][1] / 1e8), "net_5d_eok": round(sum(v for _, v in kr[key]) / 1e8)}
         for (m, who), key in FLOWS.items() if kr[key] and kr[key][0][0] == base
     ]
+    filings = latest_filings(base)
+    if filings and (base - date.fromisoformat(filings["date"])).days > FRESH_DAYS:
+        filings = None  # 공시 자료가 끊겼으면 묵은 공시를 어제 것처럼 보이지 않음
     return {"report_date": report_date.isoformat(), "base_date": base.isoformat(),
             "korea": fresh_rows(KOREA, kr, base), "flows": flows,
-            "overnight": fresh_rows(OVERNIGHT, us, report_date),
-            "macro": macro_rows(kr[BASE_RATE], cpi), "filings": latest_filings(base)}
+            "overnight": [r for name, key in OVERNIGHT.items() if (r := overnight_row(name, us[key], base))],
+            "macro": macro_rows(kr[BASE_RATE], cpi), "filings": filings}
+
+
+def has_close(day: date) -> bool:
+    """그날 KOSPI 종가가 DB에 있는지 (한국 장이 열렸고 자료도 들어온 날)."""
+    require("DATABASE_URL", DATABASE_URL)
+    with psycopg.connect(DATABASE_URL) as conn:
+        return conn.execute("select exists(select 1 from observations where series_key = %s and date = %s)",
+                            (KOREA["KOSPI"], day)).fetchone()[0]
 
 
 if __name__ == "__main__":

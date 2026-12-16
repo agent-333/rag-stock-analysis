@@ -3,9 +3,10 @@
 1) 예측: 거래일마다 predict(d) 방향과 다음 거래일 실제 방향을 비교 (Claude 안 씀, 무료)
 2) 리포트: every 거래일마다 그날 아침 리포트를 만들어 검수 통과·미래 문서 누출·근거 신선도를 봄 (Claude 요금 듦)
 
-실행: cd backend && .venv/bin/python -m app.report.backtest --start 2026-07-01 --end 2026-11-30 --every 5 \\
-        --out ../docs/backtest-result.md
+실행: cd backend && .venv/bin/python -m app.report.backtest --start 2026-07-02 --end 2026-11-30 --every 5 \\
+        --out ../docs/backtest-morning.md
 만든 리포트는 reports 테이블에 저장되어 API 가 다시 쓰고, 이미 있으면 다시 만들지 않습니다.
+시작일 7/2: 예전 저녁 리포트 21개가 7/1부터 5거래일마다 있어서, 하루 뒤부터 돌려야 같은 날짜가 겹치지 않습니다.
 """
 import argparse
 import time
@@ -82,7 +83,7 @@ def to_markdown(args: argparse.Namespace, pred: dict, rows: list[dict]) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--start", type=date.fromisoformat, default=date(2026, 7, 1))
+    ap.add_argument("--start", type=date.fromisoformat, default=date(2026, 7, 2))
     ap.add_argument("--end", type=date.fromisoformat, default=date(2026, 11, 30))
     ap.add_argument("--every", type=int, default=5, help="리포트는 이 거래일마다 1개 (0이면 리포트 생략)")
     ap.add_argument("--out", default="", help="결과 마크다운 파일 경로")
