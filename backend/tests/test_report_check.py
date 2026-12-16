@@ -70,6 +70,8 @@ def test_구간_이름은_그_구간이_있을_때만_통과():
     assert any("90%" in e for e in check_report(_draft("90% 구간 안에서 움직일 수 있다", ["a"]), snap, {"a": ""}))
     pred["horizons"][0]["range90"] = [2380.0, 2600.0]
     assert check_report(_draft("90% 범위는 2,380~2,600", ["a"]), snap, {"a": ""}) == []
+    assert check_report(_draft("80%·90% 신뢰구간은 2,400~2,580과 2,380~2,600", ["a"]), snap, {"a": ""}) == []
+    assert any("2,999" in e for e in check_report(_draft("80% 구간은 2,400~2,999", ["a"]), snap, {"a": ""}))
     # 구간 이름이 아닌 90 은 여전히 검사
     assert any("90억" in e for e in check_report(_draft("외국인 90억원 순매수", ["a"]), snap, {"a": ""}))
 
@@ -91,6 +93,13 @@ def test_조_억_섞어_쓴_금액():
     assert check_report(d, SNAP, {"a": "영업이익 증가"})
 
 
+def test_단위_없는_지수와_어림_수준():
+    # 표: KOSPI 2,510.32
+    assert check_report(_draft("KOSPI 2,510 마감, 2,500선 지지", ["a"]), SNAP, {"a": ""}) == []
+    errs = check_report(_draft("KOSPI 2,777 마감, 3,000선 돌파 기대", ["a"]), SNAP, {"a": ""})
+    assert any("'2,777'" in e for e in errs) and any("'3,000선'" in e for e in errs)
+
+
 def test_어제보다_앞선_문서는_날짜를_밝혀야_함():
     d = _draft("하락", ["a"])
     d["yesterday"] = {"text": "반도체 고점 논란으로 외국인이 팔았다", "sources": ["old"]}
@@ -105,6 +114,7 @@ def test_날짜는_숫자_경계로_찾고_어제_문서는_괜찮음():
     assert missing_dates("지난 21일 리포트", ["x"], old, base) == [date(2026, 11, 1)]  # 1일 ≠ 21일
     assert missing_dates("11/1 리포트에 따르면", ["x"], old, base) == []
     assert missing_dates("11월 1일 리포트에 따르면", ["x"], old, base) == []
+    assert missing_dates("11/01 리포트에 따르면", ["x"], old, base) == []
     assert missing_dates("최근 1일 동안", ["x"], old, base) == [date(2026, 11, 1)]  # 월 없는 '1일'은 날짜가 아님
     assert missing_dates("어제 리포트", ["x"], {"x": base}, base) == []
 

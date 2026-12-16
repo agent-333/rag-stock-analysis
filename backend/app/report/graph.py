@@ -123,6 +123,8 @@ def _ask(schema: type[BaseModel], prompt: str, effort: str, system: str) -> Base
 # ---------- 코드로 하는 검수 ----------
 NUM_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(%p|%|조|억|원|pt|bp|건)")
 JO_EOK_RE = re.compile(r"(?<![\d.,])(\d[\d,]*)\s*조\s*(\d[\d,]*)\s*억")  # '2조 2,935억' = 22,935억
+# 단위 없이 쉼표로 묶인 큰 수 (지수 '5,180', 구간 '4,976~5,420'). 끝에 '선'·'대'가 붙으면 어림한 수준 ('5,200선')
+PLAIN_RE = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?)(?!\d|[.,]\d|\s*(?:%p|%|조|억|원|pt|bp|건))(\s*(?:선|대))?")
 
 
 def _jo_eok(jo: str, eok: str) -> float:
@@ -135,10 +137,11 @@ def _near(a: float, x: float, dec: int) -> bool:
 
 
 def range_label_re(snapshot: dict) -> re.Pattern:
-    """'80% 구간'·'90% 범위'처럼 모델 예측에 실제로 있는 구간의 이름 (숫자 검사에서 빼려고)."""
+    """'80% 구간'·'90% 신뢰구간'·'80%와 90% 범위'처럼 모델 예측에 실제로 있는 구간의 이름 (숫자 검사에서 빼려고)."""
     hs = (snapshot.get("prediction") or {}).get("horizons", [])
     levels = "|".join(str(lvl) for lvl, k in ((80, "range80"), (90, "range90")) if any(h[k] for h in hs))
-    return re.compile(rf"(?<![\d.])(?:{levels or '(?!)'})%(?=\s*(?:구간|범위))")
+    more = r"(?:\s*(?:·|,|와|과|및|/)\s*(?:80|90)%)*"  # 이어 쓴 구간 이름 ('80%·90% 구간')
+    return re.compile(rf"(?<![\d.])(?:{levels or '(?!)'})%(?={more}\s*(?:신뢰|예측)?\s*(?:구간|범위))")
 
 
 def allowed_numbers(snapshot: dict) -> list[float]:
@@ -165,12 +168,14 @@ def doc_numbers(text: str) -> list[float]:
 
 
 def unknown_numbers(text: str, allowed: list[float]) -> list[str]:
-    """글 속 '숫자+단위' 중 allowed 에 없는 것 (소수 자릿수까지 반올림해 비교)."""
+    """글 속 숫자 중 allowed 에 없는 것: '숫자+단위'와 단위 없는 큰 수는 소수 자릿수까지 반올림해 비교,
+    '5,200선'·'5,000대' 같은 어림 수준은 ±5% 안이면 인정."""
     bad = [f"{j}조 {e}억" for j, e in JO_EOK_RE.findall(text) if not any(_near(a, _jo_eok(j, e), 0) for a in allowed)]
-    for raw, unit in NUM_RE.findall(JO_EOK_RE.sub(" ", text)):
-        x = float(raw.replace(",", ""))
+    text = JO_EOK_RE.sub(" ", text)
+    for raw, unit in NUM_RE.findall(text) + PLAIN_RE.findall(text):
+        x, unit = float(raw.replace(",", "")), unit.strip()
         dec = len(raw.split(".")[1]) if "." in raw else 0
-        if not any(_near(a, x, dec) for a in allowed):
+        if not any(abs(a - x) <= 0.05 * a if unit in ("선", "대") else _near(a, x, dec) for a in allowed):
             bad.append(f"{raw}{unit}")
     return bad
 
@@ -178,7 +183,7 @@ def unknown_numbers(text: str, allowed: list[float]) -> list[str]:
 def missing_dates(text: str, sources: list[str], doc_dates: dict[str, date], base: date) -> list[date]:
     """어제(base)보다 앞선 출처 문서인데 글에 그 날짜('○월 ○일' 또는 '○/○')를 밝히지 않은 것."""
     return sorted({d for s in sources if (d := doc_dates.get(s)) and d < base
-                   and not re.search(rf"(?<!\d){d.month}월\s*{d.day}일|(?<!\d){d.month}/{d.day}(?!\d)", text)})
+                   and not re.search(rf"(?<!\d)0?{d.month}월\s*0?{d.day}일|(?<!\d)0?{d.month}/0?{d.day}(?!\d)", text)})
 
 
 OVERCONFIDENT = ("무조건", "반드시", "확실히", "틀림없")  # 멘토링 12/14: 과도한 단정 표현 금지
