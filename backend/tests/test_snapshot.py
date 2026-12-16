@@ -36,13 +36,14 @@ def test_마감선_한국은_어제까지_간밤은_오늘_날짜_제외(monkeyp
     monkeypatch.setattr(snapshot, "prev_trading_day", lambda d: date(2026, 11, 27))
     monkeypatch.setattr(snapshot, "latest_filings", lambda d: None)
     monkeypatch.setattr(snapshot, "latest_values", lambda keys, as_of, n, available_by=None:
-                        calls.append((keys, as_of, available_by)) or {k: [] for k in keys})
+                        calls.append((keys, as_of, n, available_by)) or {k: [] for k in keys})
     s = snapshot.build_snapshot(date(2026, 11, 30))  # 월요일 아침
     kr = next(c for c in calls if snapshot.KOREA["KOSPI"] in c[0])
     us = next(c for c in calls if snapshot.OVERNIGHT["S&P500"] in c[0])
-    assert s["base_date"] == "2026-11-27" and kr[1:] == (date(2026, 11, 27), None)
+    assert s["base_date"] == "2026-11-27" and (kr[1], kr[3]) == (date(2026, 11, 27), None)
     # 간밤 값은 오늘(30일) 이전 날짜만: 오늘 오후에 끝나는 닛케이 등 아시아 장은 날짜가 30일이라 못 들어옴
-    assert us[1:] == (date(2026, 11, 29), date(2026, 11, 30))
+    assert (us[1], us[3]) == (date(2026, 11, 29), date(2026, 11, 30))
+    assert us[2] >= 10  # 긴 연휴 뒤에도 비교 기준(어제 전 마지막 장)이 남을 만큼 넉넉히
 
 
 def test_간밤_변화는_어제_한국_장_전에_끝난_미국_종가_대비():
@@ -62,10 +63,20 @@ def test_묵은_공시는_어제_것처럼_보이지_않음(monkeypatch):
     monkeypatch.setattr(snapshot, "prev_trading_day", lambda d: date(2026, 12, 11))
     monkeypatch.setattr(snapshot, "latest_values", lambda keys, as_of, n, available_by=None: {k: [] for k in keys})
     fake = lambda day: (lambda d: {"date": day, "counts": {}, "kospi_examples": []})
-    monkeypatch.setattr(snapshot, "latest_filings", fake("2026-11-30"))  # 공시 자료가 11/30에서 끊김
+    monkeypatch.setattr(snapshot, "latest_filings", fake("2026-12-10"))  # 어제(12/11) 공시가 아직 안 들어옴
     assert snapshot.build_snapshot(date(2026, 12, 14))["filings"] is None
     monkeypatch.setattr(snapshot, "latest_filings", fake("2026-12-11"))
     assert snapshot.build_snapshot(date(2026, 12, 14))["filings"]["date"] == "2026-12-11"
+
+
+def test_미국_주식시장이_쉬었으면_간밤_표_없음(monkeypatch):
+    monkeypatch.setattr(snapshot, "prev_trading_day", lambda d: date(2026, 11, 26))
+    monkeypatch.setattr(snapshot, "latest_filings", lambda d: None)
+    vix = [(date(2026, 11, 26), 26.8), (date(2026, 11, 25), 28.29)]  # VIX 는 추수감사절(11/26)에도 값이 있음
+    other = [(date(2026, 11, 25), 1.0), (date(2026, 11, 24), 1.0)]
+    monkeypatch.setattr(snapshot, "latest_values", lambda keys, as_of, n, available_by=None:
+                        {k: vix if k == snapshot.OVERNIGHT["VIX"] else other for k in keys})
+    assert snapshot.build_snapshot(date(2026, 11, 27))["overnight"] == []
 
 
 def test_오래된_값은_표에서_뺌():

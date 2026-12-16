@@ -158,11 +158,14 @@ def build_snapshot(report_date: date) -> dict:
         for (m, who), key in FLOWS.items() if kr[key] and kr[key][0][0] == base
     ]
     filings = latest_filings(base)
-    if filings and (base - date.fromisoformat(filings["date"])).days > FRESH_DAYS:
-        filings = None  # 공시 자료가 끊겼으면 묵은 공시를 어제 것처럼 보이지 않음
+    if filings and filings["date"] != base.isoformat():
+        filings = None  # 공시 건수는 하루치 숫자라 수급처럼 어제 것만 (자료가 늦으면 앞 날짜 공시를 어제 것처럼 보이지 않음)
+    overnight = [r for name, key in OVERNIGHT.items() if (r := overnight_row(name, us[key], base))]
+    if not any(r["name"] == "S&P500" for r in overnight):
+        overnight = []  # 미국 주식시장 휴장: 휴일에도 값이 있는 VIX 만 덩그러니 남지 않게
     return {"report_date": report_date.isoformat(), "base_date": base.isoformat(),
             "korea": fresh_rows(KOREA, kr, base), "flows": flows,
-            "overnight": [r for name, key in OVERNIGHT.items() if (r := overnight_row(name, us[key], base))],
+            "overnight": overnight,
             "macro": macro_rows(kr[BASE_RATE], cpi), "filings": filings}
 
 

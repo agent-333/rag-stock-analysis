@@ -61,6 +61,18 @@ def test_그날_종가가_아직_없는_지난_날짜는_만들지_않음():
     assert not calls
 
 
+def test_오늘_리포트는_자료가_묵었으면_거절하고_저장하지_않음(monkeypatch):
+    monkeypatch.setattr(main, "_today", lambda: date(2026, 12, 16))
+    snap = lambda base: (lambda d: {"korea": [{"name": "KOSPI"}], "base_date": base})
+    monkeypatch.setattr(main, "build_snapshot", snap("2026-12-09"))  # 시장 자료가 12/9에서 멈춤
+    assert client.get("/report", params={"as_of": "2026-12-16"}).status_code == 503 and not calls
+    monkeypatch.setattr(main, "build_snapshot", snap("2026-12-15"))
+    assert client.get("/report", params={"as_of": "2026-12-16"}).json()["as_of"] == "2026-12-16"
+    assert calls and not saved  # 오늘 리포트는 저장하지 않음
+    monkeypatch.setattr(main, "build_snapshot", lambda d: {"korea": [], "base_date": None})
+    assert client.get("/report", params={"as_of": "2026-12-16"}).status_code == 404
+
+
 def test_날짜_형식_오류():
     assert client.get("/report", params={"as_of": "12월8일"}).status_code == 422
 
