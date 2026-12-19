@@ -158,7 +158,9 @@ li{margin:.6em 0}.cite{font-size:.8rem;color:var(--down);text-decoration:none;ma
 svg .grid{stroke:var(--grid)}svg .zero{stroke:var(--axis)}svg .cross{stroke:var(--axis);stroke-dasharray:3 3}polyline{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .s1{stroke:var(--c1)}.s2{stroke:var(--c2)}.s3{stroke:var(--c3)}.s4{stroke:var(--c4)}circle{stroke:var(--card);stroke-width:2}.f1{fill:var(--c1)}.f2{fill:var(--c2)}.f3{fill:var(--c3)}.f4{fill:var(--c4)}
 .b1{background:var(--c1)}.b2{background:var(--c2)}.b3{background:var(--c3)}.b4{background:var(--c4)}.range{stroke:var(--c2);stroke-width:8;stroke-linecap:round;opacity:.35}
-.tip{position:absolute;top:0;background:var(--card);border:1px solid var(--axis);border-radius:6px;padding:6px 9px;font-size:.82rem;pointer-events:none;white-space:nowrap;box-shadow:0 2px 8px #0002}"""
+.tip{position:absolute;top:0;background:var(--card);border:1px solid var(--axis);border-radius:6px;padding:6px 9px;font-size:.82rem;pointer-events:none;white-space:nowrap;box-shadow:0 2px 8px #0002}
+@page{size:A4;margin:12mm}
+@media print{:root{--bg:#fff}main{padding:8px 0 0}table{break-inside:avoid}h2{margin-top:1.5em}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}.card,tr,li,figure{break-inside:avoid}h2,h3{break-after:avoid}details{display:none}body{font-size:13px}.grid{grid-template-columns:1fr 1fr}}"""
 
 JS = """document.querySelectorAll('.plot').forEach(p=>{const d=JSON.parse(p.dataset.chart),s=p.querySelector('svg'),c=p.querySelector('.cross'),t=p.querySelector('.tip');
 p.addEventListener('pointermove',e=>{const b=s.getBoundingClientRect(),k=s.viewBox.baseVal.width/b.width,x=(e.clientX-b.left)*k;
