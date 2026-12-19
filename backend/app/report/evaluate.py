@@ -160,7 +160,7 @@ def critic(as_of: date, body: dict, refs: list[dict]) -> Critique:
     cited = cited_excerpts(body)
     dates = doc_dates(list(cited))
     report = {k: body[k] for k in ("as_of", "base_date", "one_line", "yesterday", "us_impact", "factors", "sectors", "risks")}
-    prompt = (f"[시장 스냅샷]\n{json.dumps(build_snapshot(as_of), ensure_ascii=False)}\n\n"
+    prompt = (f"[시장 스냅샷]\n{json.dumps({**build_snapshot(as_of), "sector_rank": body.get("sector_rank", [])}, ensure_ascii=False)}\n\n"
               f"[모델 예측]\n{json.dumps(body['prediction'], ensure_ascii=False)}\n\n"
               f"[평가할 리포트]\n{json.dumps(report, ensure_ascii=False)}\n\n"
               "[인용 문서 발췌]\n" + "\n\n".join(f"<doc id=\"{k}\" date=\"{dates.get(k)}\">\n{v}\n</doc>"
@@ -197,7 +197,9 @@ def score_outlook(reports: list[tuple[date, dict]]) -> dict[date, dict]:
 def recheck(as_of: date, body: dict) -> list[str]:
     """저장된 리포트를 지금의 검수 규칙으로 다시 검사 (출처 문서는 전체 본문으로 봄)."""
     ids = [s["doc_id"] for s in body["sources"]]
-    return check_report(body, {**build_snapshot(as_of), "prediction": body["prediction"]}, doc_texts(ids), doc_dates(ids))
+    rank = body.get("sector_rank", [])  # 코드가 고른 업종 중 출처가 없는 것은 코드 문장뿐이라 검사에서 뺌
+    draft = {**body, "sectors": [i for i in body["sectors"] if i["sources"] or not rank]}
+    return check_report(draft, {**build_snapshot(as_of), "sector_rank": rank, "prediction": body["prediction"]}, doc_texts(ids), doc_dates(ids))
 
 
 # ---------- 결과 표 ----------

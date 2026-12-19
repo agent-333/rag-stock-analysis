@@ -30,6 +30,8 @@ def allowed_numbers(snapshot: dict) -> list[float]:
     nums: list[float] = []
     for r in snapshot.get("korea", []) + snapshot.get("overnight", []):
         nums += [abs(r["close"]), abs(r["change"]), abs(r["change_pct"]), abs(r["change"]) * 100]
+    for r in snapshot.get("sector_rank", []):
+        nums += [abs(r["change_pct"]), abs(r["excess_pct"])]
     for f in snapshot.get("flows", []):
         for eok in (f["net_eok"], f["net_5d_eok"]):
             nums += [abs(eok), abs(eok) / 1e4]  # 억, 조
@@ -113,6 +115,9 @@ def check_report(draft: dict, snapshot: dict, docs: dict[str, str],
     notes = [("어제 장 해설", draft["yesterday"]), ("간밤 미국 영향", draft["us_impact"])]
     items = [(f"요인 '{i['title']}'", f"{i['title']} {i['explanation']}", i["sources"]) for i in draft["factors"]]
     items += [(f"섹터 '{i['name']}'", f"{i['name']} {i['view']}", i["sources"]) for i in draft["sectors"]]
+    if names := [r["name"] for r in snapshot.get("sector_rank", [])]:
+        errors += [f"섹터 '{i['name']}'은 [오늘 볼 업종]에 없습니다. {', '.join(names)} 중에서 글자 그대로 쓰세요."
+                   for i in draft["sectors"] if i["name"] not in names]
     errors += [f"{label}에 출처가 없습니다." for label, _, sources in items if not sources]
     for label, text, sources in items + [(k, n["text"], n["sources"]) for k, n in notes]:
         errors += [f"'{s}'는 참고 문서 목록에 없는 doc_id입니다." for s in sources if s not in docs]

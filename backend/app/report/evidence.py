@@ -9,6 +9,7 @@ from datetime import date
 from app.rag.text import nouns
 from app.report.check import (JO_EOK_RE, NUM_RE, PLAIN_RE, _jo_eok, _matches, _near, allowed_numbers, banned_phrases,
                               doc_numbers, missing_dates, range_label_re, sentences, unknown_numbers)
+from app.report.sectors import fact_sentence
 
 HIGH_VOL_PCT = 70      # 고변동성 국면 확률이 이 이상이면 '흔들림 먼저' 틀
 DIRECTION_EDGE = 3     # 방향 적중률이 '항상 상승'보다 이만큼(%p) 넘게 높아야 방향을 말할 만함
@@ -36,6 +37,9 @@ def build_ledger(body: dict, record: dict | None = None) -> list[dict]:
             change = f"{r['change']:+.2f}%p" if rate else f"{r['change']:+,.2f}, {r['change_pct']:+.2f}%"
             add(r["name"], f"{r['close']:,.2f} ({change})", r["date"], src,
                 allowed_numbers({key: [r]}), ALIASES.get(r["name"], (r["name"],)))
+    for r in body.get("sector_rank", []):  # 낱말로는 붙이지 않음 ('증권'이 증권사 이름에 걸리므로)
+        add(f"업종 {r['name']}", f"{r['change_pct']:+.2f}% (코스피 대비 {r['excess_pct']:+.2f}%p)", r["date"], "업종 지수",
+            allowed_numbers({"sector_rank": [r]}), ())
     for f in body["flows"]:
         add(f"{f['market']} {f['who']} 순매수", f"하루 {f['net_eok']:+,}억 원, 5일 합 {f['net_5d_eok']:+,}억 원", f["date"],
             "투자자별 순매수", allowed_numbers({"flows": [f]}), (f["who"],), market=f["market"])
@@ -220,9 +224,23 @@ def add_evidence(body: dict, docs: dict[str, str], record: dict | None = None) -
             replaced.append({"where": where, "text": title, "why": ", ".join(why)})
         return why
 
+    def sectors() -> list[dict]:
+        """코드가 고른 업종 순서대로: 등락 문장(코드) + 출처가 있는 이유(AI). 고른 업종이 없는 예전 리포트는 AI가 쓴 그대로."""
+        written = items("sectors", "섹터", "name", "view")
+        if not body.get("sector_rank"):
+            return written
+        ids = {r["name"]: r["id"] for r in ledger if r["src"] == "업종 지수"}
+        why = {i["name"]: i for i in written if i["sources"]}
+        told = {r["where"] for r in replaced}  # 문장 검사에서 이미 적은 것은 두 번 적지 않음
+        replaced.extend({"where": w, "text": i["view"], "why": "고른 업종이 아니거나 출처가 없음"} for i in body["sectors"]
+                        if (w := f"섹터 '{i['name']}'") not in told and (not i["sources"] or f"업종 {i['name']}" not in ids))
+        return [{"name": r["name"], "sources": why.get(r["name"], {}).get("sources", []),
+                 "sentences": [{"text": fact_sentence(r), "evidence": [ids[f"업종 {r['name']}"]]}, *why.get(r["name"], {}).get("sentences", [])]}
+                for r in body["sector_rank"]]
+
     sec = {"one_line": judge("한 줄 요약", body["one_line"], []) or judge("한 줄 요약", spare["one_line"], []),
            "yesterday": note("yesterday", "어제 장 해설"), "us_impact": note("us_impact", "간밤 미국 영향"),
-           "factors": items("factors", "요인", "title", "explanation"), "sectors": items("sectors", "섹터", "name", "view")}
+           "factors": items("factors", "요인", "title", "explanation"), "sectors": sectors()}
     if not sec["factors"]:
         sec["factors"] = [{"title": f["title"], "sources": [], "sentences": judge("요인", f["explanation"], [])} for f in spare["factors"]]
     above = [s for k in ("yesterday", "us_impact") for s in sec[k]] + [s for k in ("factors", "sectors") for i in sec[k] for s in i["sentences"]]

@@ -1,6 +1,6 @@
 """장 시작 전 아침 전망 리포트 생성 흐름 (LangGraph).
 
-스냅샷 → 예측 → 검색어 만들기 → 문서 검색 → 초안 작성 → 검수 ─통과─▶ 마무리
+스냅샷(업종 3개 고르기 포함) → 예측 → 검색어 만들기 → 문서 검색 → 초안 작성 → 검수 ─통과─▶ 마무리
                                               ▲               │
                                               └── 실패(최대 2회) ┘
 마무리에서 근거 번호를 붙이고, 끝까지 걸린 문장은 코드 문장으로 바꿉니다 (evidence.py).
@@ -26,12 +26,14 @@ from app.rag.search import hybrid_search, news_search
 from app.report.check import check_report
 from app.report.evidence import add_evidence, code_draft
 from app.report.predict import predict, track_record
+from app.report.sectors import pick_sectors, sector_queries
 from app.report.snapshot import build_snapshot
 
 MODEL = "claude-opus-5-5"
 MAX_RETRIES = 2
 MAX_DOCS = 10
 MAX_NEWS = 8
+SECTOR_DOCS = 2  # 고른 업종마다 따로 찾는 리포트 수 (뉴스는 업종마다 1개꼴)
 KST = timezone(timedelta(hours=9))
 HALF_LIFE_DAYS = 7  # 리포트가 7일 묵을 때마다 검색 점수를 절반으로 (최근 리포트 우선)
 
@@ -63,7 +65,7 @@ class Draft(BaseModel):
     yesterday: Note = Field(description="어제 한국 장 해설 3~4문장: 표 숫자로 무슨 일이 있었나. 어제보다 앞선 문서는 날짜를 밝힌 배경으로만")
     us_impact: Note = Field(description="간밤 미국·글로벌 장이 오늘 한국 장에 줄 수 있는 영향 2~3문장")
     factors: list[Factor] = Field(description="오늘 볼 요인 3~4개")
-    sectors: list[Sector] = Field(description="섹터 전망 2~4개")
+    sectors: list[Sector] = Field(description="섹터 전망. [오늘 볼 업종]이 있으면 그 업종만, 없으면 2~4개")
     risks: list[str] = Field(description="리스크 2~3개")
 
 
@@ -111,7 +113,9 @@ def _system(report_date: str, base_date: str) -> str:
    간밤 표가 비어 있으면 '반영할 간밤 미국 장 자료가 없다'고만 쓰고, 휴장이라고 단정하거나 숫자를 지어내지 않는다.
 10. 오늘 전망은 [모델 예측]의 범위를 중심으로 쓴다. 이 모델은 방향을 맞히는 힘이 약하므로 '오른다/내린다'로 단정하지 말고
     '어느 범위에서 움직일 수 있다'로 쓴다. 모델은 어제 장 마감 기준이라 간밤 미국 장이 빠져 있으니 미국 영향과 함께 보라고 쓴다.
-    모델 예측이 기준선(baseline)이면 범위를 지어내지 않는다."""
+    모델 예측이 기준선(baseline)이면 범위를 지어내지 않는다.
+11. [오늘 볼 업종]이 있으면 sectors 는 그 업종만, name 을 글자 그대로 쓴다. 업종 등락 숫자는 코드가 따로 적으니
+    view 에는 참고 문서에 나온 이유나 볼 점만 쓴다. 그 업종을 다룬 문서가 없으면 그 업종은 빼고, 다른 업종 문서를 억지로 붙이지 않는다."""
 
 
 class NoAnswer(RuntimeError):
@@ -167,7 +171,10 @@ def _sys(s: State) -> str:
 
 
 def snapshot_node(s: State) -> State:
-    return {"snapshot": build_snapshot(s["report_date"]), "attempts": 0, "errors": [], "writer": "AI"}
+    snap = build_snapshot(s["report_date"])
+    base = snap["base_date"] and date.fromisoformat(snap["base_date"])
+    snap["sector_rank"] = pick_sectors(base, *news_window(base, s["report_date"])) if base else []
+    return {"snapshot": snap, "attempts": 0, "errors": [], "writer": "AI"}
 
 
 def predict_node(s: State) -> State:
@@ -195,10 +202,14 @@ def retrieve_node(s: State) -> State:
     if not s["queries"]:
         return {"docs": []}
     # 어제까지 나온 문서만 (오늘 아침 리포트는 정답지라 못 봄). 넉넉히 20개 가져와 최근 리포트 가중치로 다시 고름
-    hits = [h for q in s["queries"] for h in hybrid_search(q, _base(s), k=20, categories=list(CATEGORIES))]
-    news = [{**{k: h[k] for k in ("doc_id", "title", "broker", "published_at", "score")}, "chunks": [h["content"]], "kind": "뉴스"}
-            for h in news_search(s["queries"], *news_window(_base(s), s["report_date"]), k=MAX_NEWS)]
-    return {"docs": pick_docs(hits, _base(s)) + news}
+    find = lambda q: hybrid_search(q, _base(s), k=20, categories=list(CATEGORIES))
+    docs = pick_docs([h for q in s["queries"] for h in find(q)], _base(s))
+    window, by_sector = news_window(_base(s), s["report_date"]), sector_queries(s["snapshot"].get("sector_rank", []))
+    for q in by_sector:  # 고른 업종의 이유도 찾을 수 있게 업종마다 따로 검색
+        docs += pick_docs(find(q), _base(s), SECTOR_DOCS)
+    found = news_search(s["queries"], *window, k=MAX_NEWS) + (news_search(by_sector, *window, k=len(by_sector)) if by_sector else [])
+    news = [{**{k: h[k] for k in ("doc_id", "title", "broker", "published_at", "score")}, "chunks": [h["content"]], "kind": "뉴스"} for h in found]
+    return {"docs": list({d["doc_id"]: d for d in reversed(docs + news)}.values())[::-1]}  # 두 번 나온 문서는 처음 것만
 
 
 def _docs_text(docs: list[dict]) -> str:
@@ -220,10 +231,12 @@ def draft_node(s: State) -> State:
               "[간밤 미국·글로벌 (어제 한국 장 마감 뒤 열린 미국 장. 변화는 since 종가 대비 누적. "
               "비어 있으면 그 뒤 열린 미국 장이 없거나 자료가 아직 안 들어온 것)]\n"
               f"{json.dumps(snap['overnight'], ensure_ascii=False)}\n\n"
+              f"[오늘 볼 업종 (코드가 고름)]\n{json.dumps(snap.get('sector_rank', []), ensure_ascii=False)}\n\n"
               f"[모델 예측]\n{json.dumps(s['prediction'], ensure_ascii=False)}\n\n"
               f"[참고 문서]\n{_docs_text(s['docs'])}{fix}\n\n"
               f"위 자료로 오늘({snap['report_date']}) 아침 장 시작 전 리포트를 써라. "
-              "one_line 1문장, yesterday 3~4문장, us_impact 2~3문장, factors 3~4개, sectors 2~4개, risks 2~3개.")
+              "one_line 1문장, yesterday 3~4문장, us_impact 2~3문장, factors 3~4개, "
+              f"sectors {'오늘 볼 업종 안에서' if snap.get('sector_rank') else '2~4개'}, risks 2~3개.")
     try:
         out = _ask(Draft, prompt, effort="medium", system=_sys(s))
     except AI_DOWN as e:
@@ -268,7 +281,8 @@ def finalize_node(s: State) -> State:
         "us_impact": d["us_impact"],                                          # 5 미국 장이 오늘 줄 영향 (AI)
         "prediction": s["prediction"],                                        # 6 오늘 예측 (모델 + 코드 문장)
         "factors": d["factors"],                                              # 7 오늘 볼 요인 (AI)
-        "sectors": d["sectors"], "risks": d["risks"],                         # 8 섹터·리스크 (AI)
+        "sector_rank": snap.get("sector_rank", []),                           # 8 오늘 볼 업종 3개 (코드)
+        "sectors": d["sectors"], "risks": d["risks"],                         #   섹터 이유·리스크 (AI)
         "sources": [{k: str(docs[c][k]) for k in ("doc_id", "title", "broker", "published_at")}
                     for c in sorted(cited_ids(d)) if c in docs],             # 9 출처 (코드)
         "check": {"passed": not s["errors"], "errors": s["errors"], "attempts": s["attempts"], "writer": s["writer"]},

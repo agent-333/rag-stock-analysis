@@ -101,6 +101,15 @@ def price_table(rows: list[dict]) -> str:
     return f'<div class="scroll"><table><tr><th>이름</th><th>값</th><th>등락</th></tr>{body}</table></div>'
 
 
+def sector_table(rows: list[dict]) -> str:
+    """코드가 고른 업종 표."""
+    cell = lambda v, unit: f'<td class="{"up" if v > 0 else "down" if v < 0 else ""}">{v:+.2f}{unit}</td>'
+    body = "".join(f'<tr><td>{escape(r["name"])}</td>{cell(r["change_pct"], "%")}{cell(r["excess_pct"], "%p")}<td>{r["mentions"]}건</td><td>{r["score"]}</td></tr>'
+                   for r in rows)
+    return ('<p class="sub">코스피와 다르게 움직인 폭(50점)과 리포트 제목·뉴스에 나온 횟수(50점)로 코드가 매일 3개를 고릅니다.</p>'
+            f'<div class="scroll"><table><tr><th>업종</th><th>어제 등락</th><th>코스피 대비</th><th>나온 글</th><th>점수</th></tr>{body}</table></div>')
+
+
 def flow_table(rows: list[dict]) -> str:
     """투자자별 순매수 표 (억 원)."""
     cell = lambda v: f'<td class="{"up" if v > 0 else "down" if v < 0 else ""}">{v:+,}</td>'
@@ -138,7 +147,7 @@ def render(body: dict, charts: dict) -> str:
         "overnight": f'<section><h2>간밤 미국·글로벌</h2>{price_table(body["overnight"]) if body["overnight"] else "<p>반영할 간밤 미국 장 자료가 없습니다.</p>"}'
                      f'<p>{prose(sec["us_impact"])}</p>{grid("us", "vix")}</section>',
         "factors": f'<section><h2>오늘 볼 요인</h2><ol>{items("factors", "title")}</ol></section>',
-        "sectors": f'<section><h2>섹터</h2><ul>{items("sectors", "name")}</ul></section>' if sec["sectors"] else "",
+        "sectors": f'<section><h2>{"오늘 볼 업종" if body.get("sector_rank") else "섹터"}</h2>{sector_table(body["sector_rank"]) if body.get("sector_rank") else ""}<ul>{items("sectors", "name")}</ul></section>' if sec["sectors"] else "",
         "risks": f'<section><h2>조심할 점</h2><ul>{"".join(f"<li>{prose(r)}</li>" for r in sec["risks"])}</ul></section>',
     }
     main_html = "\n".join(part[k] for k in frame["order"])
