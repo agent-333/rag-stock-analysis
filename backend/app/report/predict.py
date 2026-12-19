@@ -74,6 +74,23 @@ def model_forecast(index: str, base_date: date, base_close: float, rows: list[di
     return {**p, "summary": summary_text(p)}
 
 
+def track_record(base_date: date, index: str = "KOSPI", path: Path | None = None) -> dict | None:
+    """base_date 까지 결과가 나온 하루 예측(h=1)의 성적. 그날 아침에 알 수 있던 것만 셉니다."""
+    path = path or DATA_DIR / "예측" / f"{index.lower()}_forecast.csv"
+    if not path.is_file():
+        return None
+    with open(path, encoding="utf-8-sig") as f:
+        rows = [r for r in csv.DictReader(f) if r["h"] == "1" and r["target_date"] <= base_date.isoformat()]
+    close = {d.isoformat(): v for d, v in latest_values([INDICES[index]], base_date, 1000)[INDICES[index]]}
+    done = [(close[r["base_date"]], close[r["target_date"]], *(float(r[k]) for k in ("q05", "q50", "q95"))) for r in rows
+            if r["base_date"] in close and r["target_date"] in close and r["q05"] and r["q50"] and r["q95"]]
+    if not done:
+        return None
+    pct = lambda hits: round(sum(hits) / len(done) * 100, 1)
+    return {"n": len(done), "in90_pct": pct(lo <= y <= hi for _, y, lo, _, hi in done),
+            "hit_pct": pct((q50 >= x) == (y >= x) for x, y, _, q50, _ in done), "up_pct": pct(y >= x for x, y, *_ in done)}
+
+
 def predict(base_date: date, index: str = "KOSPI") -> dict:
     """base_date 장 마감까지의 자료로 낸 예측. 예측팀 결과 파일이 있으면 그 값, 없으면 기준선."""
     vals = latest_values([INDICES[index]], base_date, 2)[INDICES[index]]

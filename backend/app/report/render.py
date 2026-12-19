@@ -1,5 +1,7 @@
 """저장된 아침 리포트를 그래프가 있는 HTML 한 장으로 만듭니다 (DB만 읽음, Claude 안 씀).
 
+칸 순서는 그날 틀(evidence.frame)이 정하고, 문장 끝에는 근거 번호가 붙습니다.
+
 실행: cd backend && .venv/bin/python -m app.report.render 2026-09-07 --out ../리포트.html
 """
 import argparse
@@ -10,6 +12,7 @@ from html import escape
 from pathlib import Path
 
 from app.report.charts import WINDOW, build_charts
+from app.report.evidence import all_sentences
 from app.report.store import load_report
 
 W, H, L, R, T, B = 560, 250, 52, 112, 14, 28  # 그래프 크기와 여백 (오른쪽은 이름 자리)
@@ -106,10 +109,19 @@ def flow_table(rows: list[dict]) -> str:
 
 
 def render(body: dict, charts: dict) -> str:
-    """리포트 JSON + 그래프 값 → HTML 한 장. 순서는 docs/report-format.md 1번 표와 같습니다."""
-    e = escape
-    src = {s["doc_id"]: i for i, s in enumerate(body["sources"], 1)}
-    cite = lambda ids: "".join(f'<a class="cite" href="#src{src[i]}">[{src[i]}]</a>' for i in ids if i in src)
+    """리포트 JSON(evidence 칸 있음) + 그래프 값 → HTML 한 장. 칸 설명은 docs/report-format.md 1번 표."""
+    e, ev = escape, body["evidence"]
+    sec, frame, led = ev["sections"], ev["frame"], {r["id"]: r for r in ev["ledger"]}
+
+    def tag(i: str) -> str:
+        r = led[i]
+        who = f' {r["name"].split(" 「")[0]} {int(r["date"][5:7])}/{int(r["date"][8:10])}' if "doc_id" in r else ""
+        return f'<a class="cite" href="#{i}" title="{e(r["name"])} {e(r["text"])} ({r["date"]})">{i}{e(who)}</a>'
+
+    def prose(ss: list[dict]) -> str:
+        """문장 + 근거 번호. 같은 근거가 이어지면 마지막 문장 뒤에 한 번만 적습니다."""
+        return " ".join(e(s["text"]) + ("" if n and n["evidence"] == s["evidence"] else " " + "".join(map(tag, s["evidence"])))
+                        for s, n in zip(ss, [*ss[1:], None]))
     g = {c["id"]: chart_svg(f'{c["title"]}' + ("" if c["kind"] == "level" else f' ({c["unit"]}, {charts["start"]:%m/%d} = 0)'),
                             c["kind"], c["series"]) for c in charts["charts"]}
     grid = lambda *ids: '<div class="grid">' + "".join(g.get(i, "") for i in ids) + "</div>"
@@ -118,27 +130,37 @@ def render(body: dict, charts: dict) -> str:
                "label": f'{h["target_date"][5:].replace("-", "/")} (D+{h["h"]})'} for h in p.get("horizons", []) if h["range90"]]
     fan = chart_svg("KOSPI 최근 종가와 예측 범위", "level", [{"name": "KOSPI 종가", "points": charts["kospi"]}], ranges) if ranges else ""
     macro = " · ".join(f'{e(m["name"])} {m["value"]}{m["unit"]}' for m in body["macro"])
-    items = lambda key, name, text: "".join(
-        f'<li><b>{e(i[name])}</b><br>{e(i[text])} {cite(i["sources"])}</li>' for i in body[key])
-    sources = "".join(f'<li id="src{n}">{e(s["broker"])}, 「{e(s["title"])}」, {s["published_at"]}</li>'
-                      for n, s in enumerate(body["sources"], 1))
-    chk = body["check"]
+    items = lambda key, name: "".join(f'<li><b>{e(i[name])}</b><br>{prose(i["sentences"])}</li>' for i in sec[key])
+    part = {
+        "forecast": f'<section><h2>오늘 예측</h2><p>{prose(sec["forecast"])}</p><div class="grid">{fan}</div></section>',
+        "yesterday": f'<section><h2>어제 한국 장과 자금 흐름</h2><div class="grid"><div>{price_table(body["korea"])}<p class="sub">{macro}</p></div>'
+                     f'{flow_table(body["flows"])}</div><p>{prose(sec["yesterday"])}</p>{grid("korea", "flows")}</section>',
+        "overnight": f'<section><h2>간밤 미국·글로벌</h2>{price_table(body["overnight"]) if body["overnight"] else "<p>반영할 간밤 미국 장 자료가 없습니다.</p>"}'
+                     f'<p>{prose(sec["us_impact"])}</p>{grid("us", "vix")}</section>',
+        "factors": f'<section><h2>오늘 볼 요인</h2><ol>{items("factors", "title")}</ol></section>',
+        "sectors": f'<section><h2>섹터</h2><ul>{items("sectors", "name")}</ul></section>' if sec["sectors"] else "",
+        "risks": f'<section><h2>조심할 점</h2><ul>{"".join(f"<li>{prose(r)}</li>" for r in sec["risks"])}</ul></section>',
+    }
+    main_html = "\n".join(part[k] for k in frame["order"])
+    used = {i for s in all_sentences(sec) for i in s["evidence"]}
+    ledger = "".join(f'<tr id="{i}"><td>{i}</td><td class="wrap">{e(r["name"])}</td><td class="wrap">{e(r["text"])}</td><td>{e(r["src"])}</td><td>{r["date"]}</td></tr>'
+                     for i, r in led.items() if i in used)
+    checks = "".join(f'<tr><td>{e(c["name"])}</td><td>{e(c["detail"])}</td><td>{"통과" if c["ok"] else "실패"}</td></tr>' for c in ev["checks"])
+    fixed = "".join(f'<li>{e(r["where"])}: {e(r["why"])}</li>' for r in ev["replaced"])
+    by_code = body["check"].get("writer") == "코드"
     return f"""<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>아침 시황 리포트 {body["as_of"]}</title><style>{CSS}</style></head><body><main>
-<header><p class="sub">아침 시황 리포트 · {body["as_of"]} 장 시작 전</p><h1>{e(body["one_line"])}</h1>
-<p class="sub">한국 자료: {e(body["cutoff"]["한국"])} · 미국 자료: {e(body["cutoff"]["미국·글로벌"])}{" · 뉴스: " + e(body["cutoff"]["뉴스"]) if "뉴스" in body["cutoff"] else ""}</p></header>
-<section><h2>어제 한국 장</h2><div class="grid"><div>{price_table(body["korea"])}<p class="sub">{macro}</p></div>{flow_table(body["flows"])}</div>
-<p>{e(body["yesterday"]["text"])} {cite(body["yesterday"]["sources"])}</p>{grid("korea", "flows")}</section>
-<section><h2>간밤 미국·글로벌</h2>{price_table(body["overnight"]) if body["overnight"] else "<p>반영할 간밤 미국 장 자료가 없습니다.</p>"}
-<p>{e(body["us_impact"]["text"])} {cite(body["us_impact"]["sources"])}</p>{grid("us", "vix")}</section>
-<section><h2>환율·금리·원자재 변화 (최근 {WINDOW}거래일)</h2>{grid("fx", "rates", "commodities")}</section>
-<section><h2>오늘 예측</h2><p>{e(p["summary"])}</p><div class="grid">{fan}</div></section>
-<section><h2>오늘 볼 요인</h2><ol>{items("factors", "title", "explanation")}</ol></section>
-<section><h2>섹터</h2><ul>{items("sectors", "name", "view")}</ul></section>
-<section><h2>조심할 점</h2><ul>{"".join(f"<li>{e(r)}</li>" for r in body["risks"])}</ul></section>
-<section><h2>출처</h2><ol>{sources}</ol>
-<p class="sub">코드 검수 {"통과" if chk["passed"] else "실패"} (작성 {chk["attempts"]}번) · 표와 그래프의 숫자는 AI가 아니라 코드가 DB에서 계산 · 투자 권유가 아닌 학습용 리포트</p></section>
+<header><p class="sub">아침 시황 리포트 · {body["as_of"]} 장 시작 전</p><h1>{prose(sec["one_line"])}</h1>
+<p class="sub">한국 자료: {e(body["cutoff"]["한국"])} · 미국 자료: {e(body["cutoff"]["미국·글로벌"])}{" · 뉴스: " + e(body["cutoff"]["뉴스"]) if "뉴스" in body["cutoff"] else ""}</p>
+<p class="frame"><b>오늘의 틀: {frame["name"]}</b> {e(frame["why"])}{" AI를 쓸 수 없어 표와 예측 값만으로 코드가 쓴 리포트입니다." if by_code else ""}</p></header>
+{main_html}
+<section><h2>환율·금리·원자재 변화 (최근 {WINDOW}거래일)</h2>{grid("fx", "rates", "commodities").replace("grid", "grid three", 1)}</section>
+<section><h2>근거 목록</h2><p class="sub">본문 문장 끝의 번호입니다. 같은 근거가 이어지면 마지막 문장에만 적었습니다. 번호는 숫자와 이름을 맞춰 코드가 붙입니다.</p>
+<div class="scroll"><table class="ledger"><tr><th>번호</th><th>근거</th><th>값</th><th>자료</th><th>날짜</th></tr>{ledger}</table></div></section>
+<section><h2>코드 점검</h2><div class="scroll"><table><tr><th>점검</th><th>결과</th><th>판정</th></tr>{checks}</table></div>
+<p class="sub">점검에 걸려 뺀 문장 {len(ev["replaced"])}개</p>{f'<ul class="sub">{fixed}</ul>' if fixed else ""}
+<p class="sub">표와 그래프의 숫자는 AI가 아니라 코드가 DB에서 계산 · 투자 권유가 아닌 학습용 리포트</p></section>
 </main><script>{JS}</script></body></html>"""
 
 
@@ -153,14 +175,15 @@ main{max-width:1040px;margin:auto;padding:32px 20px 64px}h1{font-size:1.45rem;li
 .legend{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:.85rem;color:var(--ink2);margin:4px 0}.legend b{color:var(--ink)}.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
 table{border-collapse:collapse;width:100%;background:var(--card);font-variant-numeric:tabular-nums;font-size:.93rem}th,td{padding:6px 10px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
 th{color:var(--ink2);font-weight:500}th:first-child,td:first-child{text-align:left}.scroll{overflow-x:auto}.up{color:var(--up)}.down{color:var(--down)}
-li{margin:.6em 0}.cite{font-size:.8rem;color:var(--down);text-decoration:none;margin-left:2px}details{font-size:.85rem;margin-top:6px}summary{cursor:pointer;color:var(--ink2)}details .scroll{max-height:240px;overflow:auto}
+li{margin:.6em 0}.cite{font-size:.72rem;font-weight:400;color:var(--down);text-decoration:none;margin-right:5px;white-space:nowrap}
+.frame{background:var(--card);border:1px solid var(--grid);border-radius:8px;padding:10px 14px;font-size:.93rem}.ledger td,.ledger th{text-align:left}.wrap{white-space:normal}tr:target{outline:2px solid var(--c1)}details{font-size:.85rem;margin-top:6px}summary{cursor:pointer;color:var(--ink2)}details .scroll{max-height:240px;overflow:auto}
 .plot{position:relative}svg{width:100%;height:auto;display:block}svg text{font-size:12px;fill:var(--ink2)}svg .name{fill:var(--ink)}
 svg .grid{stroke:var(--grid)}svg .zero{stroke:var(--axis)}svg .cross{stroke:var(--axis);stroke-dasharray:3 3}polyline{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .s1{stroke:var(--c1)}.s2{stroke:var(--c2)}.s3{stroke:var(--c3)}.s4{stroke:var(--c4)}circle{stroke:var(--card);stroke-width:2}.f1{fill:var(--c1)}.f2{fill:var(--c2)}.f3{fill:var(--c3)}.f4{fill:var(--c4)}
 .b1{background:var(--c1)}.b2{background:var(--c2)}.b3{background:var(--c3)}.b4{background:var(--c4)}.range{stroke:var(--c2);stroke-width:8;stroke-linecap:round;opacity:.35}
 .tip{position:absolute;top:0;background:var(--card);border:1px solid var(--axis);border-radius:6px;padding:6px 9px;font-size:.82rem;pointer-events:none;white-space:nowrap;box-shadow:0 2px 8px #0002}
 @page{size:A4;margin:12mm}
-@media print{:root{--bg:#fff}main{padding:8px 0 0}table{break-inside:avoid}h2{margin-top:1.5em}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}.card,tr,li,figure{break-inside:avoid}h2,h3{break-after:avoid}details{display:none}body{font-size:13px}.grid{grid-template-columns:1fr 1fr}}"""
+@media print{:root{--bg:#fff}main{padding:8px 0 0}table{break-inside:avoid}h2{margin-top:1.5em}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}.card,tr,li,figure{break-inside:avoid}h2,h3{break-after:avoid}details{display:none}body{font-size:13px}.grid{grid-template-columns:1fr 1fr}.three{grid-template-columns:1fr 1fr 1fr}table.ledger{break-inside:auto;font-size:11px}.ledger td{padding:3px 8px}.ledger td:nth-child(3){min-width:210px}}"""
 
 JS = """document.querySelectorAll('.plot').forEach(p=>{const d=JSON.parse(p.dataset.chart),s=p.querySelector('svg'),c=p.querySelector('.cross'),t=p.querySelector('.tip');
 p.addEventListener('pointermove',e=>{const b=s.getBoundingClientRect(),k=s.viewBox.baseVal.width/b.width,x=(e.clientX-b.left)*k;

@@ -2,7 +2,7 @@
 from datetime import date
 
 import app.report.snapshot as snapshot
-from app.report.graph import check_report
+from app.report.check import check_report
 from app.report.snapshot import filing_summary, macro_rows
 
 

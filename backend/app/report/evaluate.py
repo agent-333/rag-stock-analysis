@@ -22,8 +22,10 @@ from pydantic import BaseModel, Field
 from app.config import DATABASE_URL, require
 from app.rag.embed import vectors
 from app.rag.text import nouns
-from app.report.graph import _ask, check_report
+from app.report.check import check_report
+from app.report.graph import _ask
 from app.report.snapshot import INDICES, build_snapshot, latest_values
+from app.report.store import doc_texts
 
 
 # ---------- 데이터 꺼내기 ----------
@@ -32,14 +34,6 @@ def stored_reports(start: date, end: date) -> list[tuple[date, dict]]:
     with psycopg.connect(DATABASE_URL) as conn:
         return conn.execute("""select as_of, body from reports where as_of between %s and %s
                                and body->>'format' = 'morning' order by as_of""", (start, end)).fetchall()
-
-
-def doc_texts(doc_ids: list[str]) -> dict[str, str]:
-    """문서별 본문 (조각을 순서대로 이어 붙임)."""
-    with psycopg.connect(DATABASE_URL) as conn:
-        return dict(conn.execute(
-            """select doc_id, string_agg(content, E'\\n' order by chunk_idx) from chunks
-               where doc_id = any(%s) group by doc_id""", (doc_ids,)).fetchall())
 
 
 def doc_dates(doc_ids: list[str]) -> dict[str, date]:
