@@ -5,6 +5,7 @@
 RSS 는 최근 하루 이틀 치만 주므로 매일(개장 전 8시 앞) 돌려야 빠지지 않습니다. 이미 넣은 기사는 건너뜁니다.
 지난 날짜는 한국경제가 공개하는 날짜별 기사 목록(사이트맵)에서 주소를 얻어, 기사 페이지의 소개 태그(제목·요약)만 읽습니다.
 2024년까지의 기사는 사이트가 자동 접근을 막아(403) 받지 않습니다. 중간에 막히면 우회하지 않고 멈춥니다.
+하루 허용량이 있습니다: 2026-12-19 에 2천여 건을 요청한 뒤 429(24시간 뒤 다시)를 받았습니다. 하루에 3~4일치만 받으세요.
 매일경제·연합뉴스는 robots.txt 에서 AI 학습용 수집을 막아 지난 기사를 받지 않습니다.
 기사 본문은 저작권 때문에 긁지 않습니다. 받은 원본은 DATA_DIR/뉴스/날짜.jsonl (지난 뉴스는 지난뉴스_연-월.jsonl) 에도 남깁니다 (팀 공유용).
 """
@@ -104,7 +105,7 @@ def _get(client: httpx.Client, url: str, wait: float = 3) -> httpx.Response:
         try:
             r = client.get(url)
             if r.status_code in (403, 429):
-                raise Blocked(f"{r.status_code} {url}")
+                raise Blocked(f"{r.status_code}, {r.headers.get('retry-after', '?')}초 뒤 다시, {url}")
             r.raise_for_status()
             return r
         except httpx.HTTPError as e:
