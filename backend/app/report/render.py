@@ -127,7 +127,7 @@ def render(body: dict, charts: dict) -> str:
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>아침 시황 리포트 {body["as_of"]}</title><style>{CSS}</style></head><body><main>
 <header><p class="sub">아침 시황 리포트 · {body["as_of"]} 장 시작 전</p><h1>{e(body["one_line"])}</h1>
-<p class="sub">한국 자료: {e(body["cutoff"]["한국"])} · 미국 자료: {e(body["cutoff"]["미국·글로벌"])}</p></header>
+<p class="sub">한국 자료: {e(body["cutoff"]["한국"])} · 미국 자료: {e(body["cutoff"]["미국·글로벌"])}{" · 뉴스: " + e(body["cutoff"]["뉴스"]) if "뉴스" in body["cutoff"] else ""}</p></header>
 <section><h2>어제 한국 장</h2><div class="grid"><div>{price_table(body["korea"])}<p class="sub">{macro}</p></div>{flow_table(body["flows"])}</div>
 <p>{e(body["yesterday"]["text"])} {cite(body["yesterday"]["sources"])}</p>{grid("korea", "flows")}</section>
 <section><h2>간밤 미국·글로벌</h2>{price_table(body["overnight"]) if body["overnight"] else "<p>반영할 간밤 미국 장 자료가 없습니다.</p>"}
