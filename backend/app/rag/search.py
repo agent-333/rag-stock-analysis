@@ -2,8 +2,10 @@
 
 시험: cd backend && .venv/bin/python -m app.rag.search "외국인 반도체 순매도" 2026-11-30
 """
+import re
 import sys
 from datetime import date, datetime
+from itertools import zip_longest
 
 import psycopg
 from psycopg.rows import dict_row
@@ -25,21 +27,29 @@ def hybrid_search(query: str, as_of: date, k: int = 8, categories: list[str] | N
 
 
 def news_search(queries: list[str], since: datetime, until: datetime, k: int = 8) -> list[dict]:
-    """since~until 사이에 나온 뉴스 중 질문들과 뜻이 가까운 k개 (hybrid_search 결과와 같은 모양)."""
+    """since~until 사이에 나온 뉴스 중 질문들과 뜻이 가까운 k개 (hybrid_search 결과와 같은 모양).
+
+    질문마다 1등, 2등…을 돌아가며 뽑아 한 주제가 자리를 다 차지하지 않게 한다.
+    """
     require("DATABASE_URL", DATABASE_URL)
-    best: dict[str, dict] = {}
     with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
-        for vec in embed(queries) if queries else []:
-            rows = conn.execute(
+        ranked = [conn.execute(
                 """select d.doc_id, d.title, d.broker, d.published_at, c.content,
                           -(c.embedding <#> %s::extensions.halfvec) as score
                    from documents d join chunks c using (doc_id)
                    where d.source = 'news' and (d.meta->>'published_ts')::timestamptz between %s and %s
                    order by score desc limit %s""", (vec, since, until, k)).fetchall()
-            for r in rows:
-                if r["doc_id"] not in best or r["score"] > best[r["doc_id"]]["score"]:
-                    best[r["doc_id"]] = r
-    return sorted(best.values(), key=lambda r: -r["score"])[:k]
+            for vec in (embed(queries) if queries else [])]
+    return take_turns(ranked, k)
+
+
+def take_turns(ranked: list[list[dict]], k: int) -> list[dict]:
+    """질문별 순위 목록에서 돌아가며 한 건씩, 같은 제목(지면·온라인 중복)은 한 번만 k개."""
+    picked: dict[str, dict] = {}
+    for row in zip_longest(*ranked):
+        for r in filter(None, row):
+            picked.setdefault(re.sub(r"\W", "", r["title"]), r)
+    return list(picked.values())[:k]
 
 
 if __name__ == "__main__":

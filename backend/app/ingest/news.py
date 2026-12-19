@@ -1,13 +1,19 @@
 """언론사가 공개하는 RSS 에서 증시·경제 뉴스(제목·요약·링크·시각)를 받아 documents / chunks 에 넣습니다.
 
-실행: cd backend && .venv/bin/python -m app.ingest.news
+실행: cd backend && .venv/bin/python -m app.ingest.news                                      # 오늘 (RSS)
+      .venv/bin/python -m app.ingest.news --since 2026-09-04 --until 2026-09-07    # 지난 날짜 (한국경제만, 최근 1년)
 RSS 는 최근 하루 이틀 치만 주므로 매일(개장 전 8시 앞) 돌려야 빠지지 않습니다. 이미 넣은 기사는 건너뜁니다.
+지난 날짜는 한국경제가 공개하는 날짜별 기사 목록(사이트맵)에서 주소를 얻어, 기사 페이지의 소개 태그(제목·요약)만 읽습니다.
+매일경제·연합뉴스는 robots.txt 에서 AI 학습용 수집을 막아 지난 기사를 받지 않습니다.
 기사 본문은 저작권 때문에 긁지 않습니다. 받은 원본은 DATA_DIR/뉴스/날짜.jsonl 에도 남깁니다 (팀 공유용).
 """
+import argparse
 import html
 import json
 import re
-from datetime import datetime, timedelta, timezone
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
 
@@ -26,6 +32,11 @@ FEEDS = [  # (언론사, 짧은 이름, 주소)
     ("연합뉴스", "yna", "https://www.yna.co.kr/rss/market.xml"),
     ("연합뉴스", "yna", "https://www.yna.co.kr/rss/economy.xml"),
 ]
+UA = {"User-Agent": "Mozilla/5.0 (compatible; rss-reader)"}
+SITEMAP = "https://www.hankyung.com/sitemap/daily-article/{:%Y%m%d}.xml"
+SECTIONS = {  # 지난 기사에서 남길 분류 (생활·사건·연예 등은 뺌)
+    "증권 일반", "시황", "시장동향", "전망", "특징주", "종목분석", "기업분석", "해외증시", "환율", "채권", "경제 일반", "금융",
+    "정책/제도", "산업", "업계동향", "글로벌경제", "국제 일반", "미국", "아시아", "유럽", "중동"}
 SKIP = re.compile(r"^\s*\[(부고|인사|게시판|포토|사진|그래픽|표)[^\]]*\]")  # 시황과 무관한 알림
 
 
@@ -56,7 +67,7 @@ def fetch() -> list[dict]:
     found: dict[str, dict] = {}
     for press, code, url in FEEDS:
         try:
-            r = httpx.get(url, timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; rss-reader)"})
+            r = httpx.get(url, timeout=20, follow_redirects=True, headers=UA)
             r.raise_for_status()
             rows = parse_feed(r.content, press, code)
         except (httpx.HTTPError, ElementTree.ParseError) as e:
@@ -65,6 +76,43 @@ def fetch() -> list[dict]:
         print(f"  {press} {url}: {len(rows)}건")
         found.update({x["doc_id"]: x for x in rows})
     return list(found.values())
+
+
+def parse_article(page: str, url: str, lastmod: str) -> dict | None:
+    """기사 페이지의 소개 태그에서 제목·요약·분류를 읽습니다.
+
+    시각은 발행과 마지막 수정 중 늦은 쪽: 나중에 고친 기사가 예전 리포트에 섞여 미래 정보가 새는 것을 막습니다.
+    """
+    meta = dict(re.findall(r'<meta property="(og:title|og:description|article:section|article:published_time)" content="([^"]*)"', page))
+    title = _clean(html.unescape(meta.get("og:title", "")))
+    if not title or SKIP.match(title) or "article:published_time" not in meta:
+        return None
+    ts = max(datetime.fromisoformat(meta["article:published_time"]), datetime.fromisoformat(lastmod)).astimezone(KST)
+    summary = _clean(html.unescape(meta.get("og:description", ""))).removeprefix(title).lstrip(", ")
+    return {"doc_id": f"news:hankyung:{url.rstrip('/').rsplit('/', 1)[-1]}", "press": "한국경제", "title": title,
+            "summary": summary, "url": url, "published_ts": ts.isoformat(), "section": meta.get("article:section", "")}
+
+
+def fetch_past(day: date) -> list[dict]:
+    """지난 하루치 한국경제 기사 (증시·경제와 관련된 분류만)."""
+    with httpx.Client(timeout=20, follow_redirects=True, headers=UA) as client:
+        r = client.get(SITEMAP.format(day))
+        r.raise_for_status()
+        urls = re.findall(r"<loc>(https://www\.hankyung\.com/article/\w+)</loc>\s*<lastmod>([^<]+)</lastmod>", r.text)
+
+        def one(x: tuple[str, str]) -> dict | None:
+            time.sleep(0.5)  # 사이트에 부담을 주지 않게 천천히
+            try:
+                a = client.get(x[0])
+                a.raise_for_status()
+                return parse_article(a.text, *x)
+            except httpx.HTTPError as e:
+                print(f"  건너뜀: {x[0]} ({type(e).__name__})")
+                return None
+
+        with ThreadPoolExecutor(4) as pool:
+            rows = [x for x in pool.map(one, urls) if x and x["section"] in SECTIONS]
+    return rows
 
 
 def save(rows: list[dict]) -> int:
@@ -94,6 +142,16 @@ def save(rows: list[dict]) -> int:
 def main() -> None:
     require("DATABASE_URL", DATABASE_URL)
     require("DATA_DIR", DATA_DIR)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--since", type=date.fromisoformat, help="지난 뉴스 시작 날짜 (없으면 오늘 RSS)")
+    ap.add_argument("--until", type=date.fromisoformat, help="지난 뉴스 끝 날짜 (없으면 시작 날짜 하루)")
+    args = ap.parse_args()
+    if args.since:
+        for i in range(((args.until or args.since) - args.since).days + 1):
+            day = args.since + timedelta(days=i)
+            rows = fetch_past(day)
+            print(f"{day}: 증시·경제 기사 {len(rows)}건 중 새로 저장 {save(rows)}건", flush=True)  # 하루씩 저장 (끊겨도 남음)
+        return
     rows = fetch()
     if not rows:
         raise SystemExit("받은 뉴스가 없습니다. 인터넷 연결이나 RSS 주소를 확인해 주세요.")

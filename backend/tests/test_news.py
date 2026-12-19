@@ -2,7 +2,8 @@
 from datetime import date, datetime
 
 import app.report.graph as graph
-from app.ingest.news import parse_feed
+from app.ingest.news import parse_article, parse_feed
+from app.rag.search import take_turns
 
 ITEM = "<item><title><![CDATA[{t}]]></title><link>{l}</link><pubDate>{d}</pubDate><description><![CDATA[{s}]]></description></item>"
 
@@ -35,3 +36,20 @@ def test_검색_단계는_뉴스를_따로_찾아_붙임(monkeypatch):
     docs = graph.retrieve_node({"queries": ["반도체"], "report_date": date(2026, 12, 21), "snapshot": {"base_date": "2026-12-18"}})["docs"]
     assert [d["doc_id"] for d in docs] == ["hankyung:1", "news:yna:1"] and "뉴스" not in calls["cats"]
     assert calls["until"].hour == 8 and 'kind="뉴스"' in graph._docs_text(docs) and 'kind="증권사 리포트"' in graph._docs_text(docs)
+
+
+def test_지난_기사는_소개_태그만_읽고_나중에_고친_시각을_씀():
+    page = ('<meta property="og:title" content="美 고용 &#039;깜짝&#039;" /><meta property="article:section" content="미국">'
+            '<meta property="og:description" content="美 고용 &#039;깜짝&#039;, 예상치&amp;hellip;3배" />'
+            '<meta property="article:published_time" content="2026-09-04T22:38:08+09:00">본문')
+    r = parse_article(page, "https://www.hankyung.com/article/123i", "2026-09-07T09:00:00+09:00")
+    assert r["title"] == "美 고용 '깜짝'" and r["summary"] == "예상치…3배" and r["doc_id"] == "news:hankyung:123i"
+    assert r["published_ts"] == "2026-09-07T09:00:00+09:00"  # 9/7 아침 8시 리포트에는 안 들어감
+    assert parse_article("<html></html>", "https://www.hankyung.com/article/1", "2026-09-07T09:00:00+09:00") is None
+
+
+def test_뉴스는_질문마다_돌아가며_뽑고_같은_제목은_한_번만():
+    a = [{"title": "美 고용 '깜짝 증가'…금리"}, {"title": "美 고용 '깜짝 증가' 금리"}, {"title": "미 국채"}]
+    b = [{"title": "코스피 1%대 강세"}]
+    assert [r["title"] for r in take_turns([a, b], 3)] == ["美 고용 '깜짝 증가'…금리", "코스피 1%대 강세", "미 국채"]
+    assert take_turns([], 3) == []
