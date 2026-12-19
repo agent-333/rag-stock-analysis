@@ -1,0 +1,37 @@
+"""뉴스 RSS 읽기와 뉴스 시간 범위를 확인합니다 (인터넷·DB 없이)."""
+from datetime import date, datetime
+
+import app.report.graph as graph
+from app.ingest.news import parse_feed
+
+ITEM = "<item><title><![CDATA[{t}]]></title><link>{l}</link><pubDate>{d}</pubDate><description><![CDATA[{s}]]></description></item>"
+
+
+def feed(*items: dict) -> bytes:
+    return ("<rss><channel>" + "".join(ITEM.format(**i) for i in items) + "</channel></rss>").encode()
+
+
+def test_기사를_읽고_시각을_한국시각으로_맞춤():
+    ok = {"t": "코스피 &amp; 반도체", "l": "https://a.kr/news/12?x=1", "d": "Fri, 18 Dec 2026 23:30:00 +0000", "s": "<b>외국인</b> 순매도"}
+    rows = parse_feed(feed(ok, {**ok, "t": "[부고] 누구"}, {**ok, "d": "모름"}, {**ok, "l": "javascript:1"}), "매체", "a")
+    assert rows == [{"doc_id": "news:a:12", "press": "매체", "title": "코스피 & 반도체", "summary": "외국인 순매도",
+                     "url": "https://a.kr/news/12?x=1", "published_ts": "2026-12-19T08:30:00+09:00"}]
+    assert len(parse_feed(feed({**ok, "d": "Sat, 19 Dec 2026 11:39:10 +09:00"}), "매일경제", "mk")) == 1  # 매경 시각 모양
+
+
+def test_뉴스는_어제_장_시작부터_오늘_아침_8시까지만():
+    since, until = graph.news_window(date(2026, 12, 18), date(2026, 12, 21))
+    at = lambda s: datetime.fromisoformat(s + "+09:00")
+    assert since <= at("2026-12-20T10:00") <= until  # 주말 뉴스 포함
+    assert not since <= at("2026-12-21T08:01") <= until and not since <= at("2026-12-18T08:59") <= until
+
+
+def test_검색_단계는_뉴스를_따로_찾아_붙임(monkeypatch):
+    calls = {}
+    hit = {"doc_id": "hankyung:1", "title": "리포트", "broker": "A증권", "published_at": date(2026, 12, 18), "content": "본문", "score": 1.0}
+    monkeypatch.setattr(graph, "hybrid_search", lambda q, d, k, categories: calls.update(cats=categories) or [hit])
+    monkeypatch.setattr(graph, "news_search", lambda qs, a, b, k: calls.update(until=b) or [
+        {**hit, "doc_id": "news:yna:1", "broker": "연합뉴스", "published_at": date(2026, 12, 21)}])
+    docs = graph.retrieve_node({"queries": ["반도체"], "report_date": date(2026, 12, 21), "snapshot": {"base_date": "2026-12-18"}})["docs"]
+    assert [d["doc_id"] for d in docs] == ["hankyung:1", "news:yna:1"] and "뉴스" not in calls["cats"]
+    assert calls["until"].hour == 8 and 'kind="뉴스"' in graph._docs_text(docs) and 'kind="증권사 리포트"' in graph._docs_text(docs)

@@ -3,7 +3,7 @@
 시험: cd backend && .venv/bin/python -m app.rag.search "외국인 반도체 순매도" 2026-11-30
 """
 import sys
-from datetime import date
+from datetime import date, datetime
 
 import psycopg
 from psycopg.rows import dict_row
@@ -21,6 +21,25 @@ def hybrid_search(query: str, as_of: date, k: int = 8, categories: list[str] | N
             "select * from hybrid_search(%s, %s::extensions.halfvec, %s, %s, %s)",
             (search_tokens(query), embed([query])[0], as_of, k, categories),
         ).fetchall()
+
+
+
+def news_search(queries: list[str], since: datetime, until: datetime, k: int = 8) -> list[dict]:
+    """since~until 사이에 나온 뉴스 중 질문들과 뜻이 가까운 k개 (hybrid_search 결과와 같은 모양)."""
+    require("DATABASE_URL", DATABASE_URL)
+    best: dict[str, dict] = {}
+    with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
+        for vec in embed(queries) if queries else []:
+            rows = conn.execute(
+                """select d.doc_id, d.title, d.broker, d.published_at, c.content,
+                          -(c.embedding <#> %s::extensions.halfvec) as score
+                   from documents d join chunks c using (doc_id)
+                   where d.source = 'news' and (d.meta->>'published_ts')::timestamptz between %s and %s
+                   order by score desc limit %s""", (vec, since, until, k)).fetchall()
+            for r in rows:
+                if r["doc_id"] not in best or r["score"] > best[r["doc_id"]]["score"]:
+                    best[r["doc_id"]] = r
+    return sorted(best.values(), key=lambda r: -r["score"])[:k]
 
 
 if __name__ == "__main__":

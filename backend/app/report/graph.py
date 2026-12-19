@@ -10,7 +10,7 @@
 import json
 import re
 import sys
-from datetime import date
+from datetime import date, datetime, time, timedelta, timezone
 from functools import lru_cache
 from typing import TypedDict
 
@@ -19,13 +19,16 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from app.config import ANTHROPIC_API_KEY, require
-from app.rag.search import hybrid_search
+from app.ingest.documents import CATEGORIES
+from app.rag.search import hybrid_search, news_search
 from app.report.predict import predict
 from app.report.snapshot import build_snapshot
 
 MODEL = "claude-opus-5-5"
 MAX_RETRIES = 2
 MAX_DOCS = 10
+MAX_NEWS = 8
+KST = timezone(timedelta(hours=9))
 HALF_LIFE_DAYS = 7  # 리포트가 7일 묵을 때마다 검색 점수를 절반으로 (최근 리포트 우선)
 
 
@@ -97,6 +100,8 @@ def _system(report_date: str, base_date: str) -> str:
    '지난 ○월 ○일 리포트에 따르면'처럼 날짜를 밝히고 원인으로 단정하지 않는다.
    어제 날짜 문서로 원인을 뒷받침할 수 없으면 원인을 지어내지 말고 숫자로 확인되는 사실까지만 쓴다.
    '문서가 없어서'처럼 리포트를 쓰는 과정 이야기는 쓰지 않는다.
+   kind="뉴스" 문서는 어제 장이 열린 뒤부터 오늘 아침 8시까지 나온 기사다. 어제 움직임과 간밤 일의 직접 원인은 여기서 먼저 찾되,
+   제목과 요약만 있으므로 거기 적힌 내용까지만 쓴다.
 9. 간밤 미국 영향(us_impact)은 [간밤 미국·글로벌] 숫자(특히 반도체, 나스닥, MSCI 한국 ETF, VIX, 달러)로 오늘 한국 장에 줄 수 있는 영향을 쓴다.
    간밤 표가 비어 있으면 '반영할 간밤 미국 장 자료가 없다'고만 쓰고, 휴장이라고 단정하거나 숫자를 지어내지 않는다.
 10. 오늘 전망은 [모델 예측]의 범위를 중심으로 쓴다. 이 모델은 방향을 맞히는 힘이 약하므로 '오른다/내린다'로 단정하지 말고
@@ -280,15 +285,22 @@ def queries_node(s: State) -> State:
     return {"queries": out.queries[:5]}
 
 
+def news_window(base: date, report_date: date) -> tuple[datetime, datetime]:
+    """리포트에 쓸 뉴스 시간: 어제 장 시작(09:00)부터 리포트 날짜 아침 8시까지 (한국 시각)."""
+    return datetime.combine(base, time(9), KST), datetime.combine(report_date, time(8), KST)
+
+
 def retrieve_node(s: State) -> State:
     # 어제까지 나온 문서만 (오늘 아침 리포트는 정답지라 못 봄). 넉넉히 20개 가져와 최근 리포트 가중치로 다시 고름
-    hits = [h for q in s["queries"] for h in hybrid_search(q, _base(s), k=20)]
-    return {"docs": pick_docs(hits, _base(s))}
+    hits = [h for q in s["queries"] for h in hybrid_search(q, _base(s), k=20, categories=list(CATEGORIES))]
+    news = [{**{k: h[k] for k in ("doc_id", "title", "broker", "published_at", "score")}, "chunks": [h["content"]], "kind": "뉴스"}
+            for h in news_search(s["queries"], *news_window(_base(s), s["report_date"]), k=MAX_NEWS)]
+    return {"docs": pick_docs(hits, _base(s)) + news}
 
 
 def _docs_text(docs: list[dict]) -> str:
     return "\n\n".join(
-        f"<doc id=\"{d['doc_id']}\" date=\"{d['published_at']}\" broker=\"{d['broker']}\">\n"
+        f"<doc id=\"{d['doc_id']}\" kind=\"{d.get('kind', '증권사 리포트')}\" date=\"{d['published_at']}\" broker=\"{d['broker']}\">\n"
         f"제목: {d['title']}\n" + "\n…\n".join(d["chunks"]) + "\n</doc>"
         for d in docs)
 
@@ -336,7 +348,8 @@ def finalize_node(s: State) -> State:
         "base_date": snap["base_date"],  # 어제 = 숫자·문서 마감일
         "cutoff": {"한국": f"{snap['base_date']} 장 마감까지",
                    "미국·글로벌": f"{snap['report_date']} 아침 전에 끝난 간밤 장까지 (당일 아시아 장 제외)",
-                   "문서": f"{snap['base_date']}까지 나온 리포트"},
+                   "문서": f"{snap['base_date']}까지 나온 리포트",
+                   "뉴스": f"{snap['report_date']} 아침 8시까지 나온 기사 (제목·요약)"},
         "one_line": d["one_line"],                                            # 1 한 줄 요약 (AI)
         "korea": snap["korea"], "flows": snap["flows"], "macro": snap["macro"],  # 2 어제 한국 장 표 (코드)
         "yesterday": d["yesterday"],                                          # 3 어제 장 해설 (AI)
