@@ -115,13 +115,13 @@ def fetch_past(day: date) -> list[dict]:
     return rows
 
 
-def save(rows: list[dict]) -> int:
-    """새 기사만 DB 와 원본 파일에 저장하고 개수를 돌려줍니다."""
+def insert(rows: list[dict]) -> list[dict]:
+    """새 기사만 DB 에 넣고, 넣은 기사들을 돌려줍니다."""
     with psycopg.connect(DATABASE_URL) as conn:
         done = {r[0] for r in conn.execute("select doc_id from documents where source = 'news'")}
         new = [r for r in rows if r["doc_id"] not in done]
         if not new:
-            return 0
+            return []
         texts = [f"{r['title']} {r['summary']}".strip() for r in new]
         for r, text, vec in zip(new, texts, embed(texts)):
             day = r["published_ts"][:10]
@@ -132,6 +132,14 @@ def save(rows: list[dict]) -> int:
             conn.execute("""insert into chunks (doc_id, chunk_idx, content, fts, embedding, published_at, category)
                             values (%s, 0, %s, to_tsvector('simple', %s), %s::extensions.halfvec, %s, '뉴스')""",
                          (r["doc_id"], text, search_tokens(text), vec, day))
+    return new
+
+
+def save(rows: list[dict]) -> int:
+    """새 기사만 DB 와 원본 파일에 저장하고 개수를 돌려줍니다."""
+    new = insert(rows)
+    if not new:
+        return 0
     folder = DATA_DIR / "뉴스"
     folder.mkdir(exist_ok=True)
     with (folder / f"{datetime.now(KST):%Y-%m-%d}.jsonl").open("a", encoding="utf-8") as f:
