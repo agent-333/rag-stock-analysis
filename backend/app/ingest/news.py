@@ -1,11 +1,12 @@
 """언론사가 공개하는 RSS 에서 증시·경제 뉴스(제목·요약·링크·시각)를 받아 documents / chunks 에 넣습니다.
 
 실행: cd backend && .venv/bin/python -m app.ingest.news                                      # 오늘 (RSS)
-      .venv/bin/python -m app.ingest.news --since 2026-09-04 --until 2026-09-07    # 지난 날짜 (한국경제만, 최근 1년)
+      .venv/bin/python -m app.ingest.news --since 2026-09-04 --until 2026-09-07    # 지난 날짜 (한국경제만, 2025-01-01부터)
 RSS 는 최근 하루 이틀 치만 주므로 매일(개장 전 8시 앞) 돌려야 빠지지 않습니다. 이미 넣은 기사는 건너뜁니다.
 지난 날짜는 한국경제가 공개하는 날짜별 기사 목록(사이트맵)에서 주소를 얻어, 기사 페이지의 소개 태그(제목·요약)만 읽습니다.
+2024년까지의 기사는 사이트가 자동 접근을 막아(403) 받지 않습니다. 중간에 막히면 우회하지 않고 멈춥니다.
 매일경제·연합뉴스는 robots.txt 에서 AI 학습용 수집을 막아 지난 기사를 받지 않습니다.
-기사 본문은 저작권 때문에 긁지 않습니다. 받은 원본은 DATA_DIR/뉴스/날짜.jsonl 에도 남깁니다 (팀 공유용).
+기사 본문은 저작권 때문에 긁지 않습니다. 받은 원본은 DATA_DIR/뉴스/날짜.jsonl (지난 뉴스는 지난뉴스_연-월.jsonl) 에도 남깁니다 (팀 공유용).
 """
 import argparse
 import html
@@ -93,19 +94,36 @@ def parse_article(page: str, url: str, lastmod: str) -> dict | None:
             "summary": summary, "url": url, "published_ts": ts.isoformat(), "section": meta.get("article:section", "")}
 
 
+class Blocked(Exception):
+    """사이트가 자동 접근을 막음."""
+
+
+def _get(client: httpx.Client, url: str, wait: float = 3) -> httpx.Response:
+    """주소 하나를 받습니다. 서버 오류·끊김은 두 번 더 해 보고, 막히면(403·429) 바로 Blocked."""
+    for i in range(3):
+        try:
+            r = client.get(url)
+            if r.status_code in (403, 429):
+                raise Blocked(f"{r.status_code} {url}")
+            r.raise_for_status()
+            return r
+        except httpx.HTTPError as e:
+            if i == 2 or (isinstance(e, httpx.HTTPStatusError) and e.response.status_code < 500):
+                raise
+            time.sleep(wait * (i + 1))
+    raise AssertionError  # 여기까지 오지 않음
+
+
 def fetch_past(day: date) -> list[dict]:
     """지난 하루치 한국경제 기사 (증시·경제와 관련된 분류만)."""
     with httpx.Client(timeout=20, follow_redirects=True, headers=UA) as client:
-        r = client.get(SITEMAP.format(day))
-        r.raise_for_status()
+        r = _get(client, SITEMAP.format(day))
         urls = re.findall(r"<loc>(https://www\.hankyung\.com/article/\w+)</loc>\s*<lastmod>([^<]+)</lastmod>", r.text)
 
         def one(x: tuple[str, str]) -> dict | None:
             time.sleep(0.5)  # 사이트에 부담을 주지 않게 천천히
             try:
-                a = client.get(x[0])
-                a.raise_for_status()
-                return parse_article(a.text, *x)
+                return parse_article(_get(client, x[0]).text, *x)
             except httpx.HTTPError as e:
                 print(f"  건너뜀: {x[0]} ({type(e).__name__})")
                 return None
@@ -135,14 +153,14 @@ def insert(rows: list[dict]) -> list[dict]:
     return new
 
 
-def save(rows: list[dict]) -> int:
-    """새 기사만 DB 와 원본 파일에 저장하고 개수를 돌려줍니다."""
+def save(rows: list[dict], name: str = "") -> int:
+    """새 기사만 DB 와 원본 파일(이름이 없으면 오늘 날짜)에 저장하고 개수를 돌려줍니다."""
     new = insert(rows)
     if not new:
         return 0
     folder = DATA_DIR / "뉴스"
     folder.mkdir(exist_ok=True)
-    with (folder / f"{datetime.now(KST):%Y-%m-%d}.jsonl").open("a", encoding="utf-8") as f:
+    with (folder / f"{name or datetime.now(KST).date()}.jsonl").open("a", encoding="utf-8") as f:
         f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in new)
     return len(new)
 
@@ -155,10 +173,20 @@ def main() -> None:
     ap.add_argument("--until", type=date.fromisoformat, help="지난 뉴스 끝 날짜 (없으면 시작 날짜 하루)")
     args = ap.parse_args()
     if args.since:
+        failed = []
         for i in range(((args.until or args.since) - args.since).days + 1):
             day = args.since + timedelta(days=i)
-            rows = fetch_past(day)
-            print(f"{day}: 증시·경제 기사 {len(rows)}건 중 새로 저장 {save(rows)}건", flush=True)  # 하루씩 저장 (끊겨도 남음)
+            try:
+                rows = fetch_past(day)
+            except Blocked as e:
+                raise SystemExit(f"{day}: 사이트가 막아 멈춥니다 ({e}). 이 날짜부터 나중에 다시 실행하세요.")
+            except httpx.HTTPError as e:
+                failed.append(str(day))
+                print(f"{day}: 실패 ({type(e).__name__})", flush=True)
+                continue
+            n = save(rows, f"지난뉴스_{day:%Y-%m}")
+            print(f"{day}: 증시·경제 기사 {len(rows)}건 중 새로 저장 {n}건", flush=True)  # 하루씩 저장 (끊겨도 남음)
+        print("다시 받을 날짜:", ", ".join(failed) or "없음")
         return
     rows = fetch()
     if not rows:

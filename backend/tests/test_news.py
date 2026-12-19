@@ -1,8 +1,11 @@
 """뉴스 RSS 읽기와 뉴스 시간 범위를 확인합니다 (인터넷·DB 없이)."""
 from datetime import date, datetime
 
+import httpx
+import pytest
+
 import app.report.graph as graph
-from app.ingest.news import parse_article, parse_feed
+from app.ingest.news import Blocked, _get, parse_article, parse_feed
 from app.rag.search import take_turns
 
 ITEM = "<item><title><![CDATA[{t}]]></title><link>{l}</link><pubDate>{d}</pubDate><description><![CDATA[{s}]]></description></item>"
@@ -53,3 +56,12 @@ def test_뉴스는_질문마다_돌아가며_뽑고_같은_제목은_한_번만(
     b = [{"title": "코스피 1%대 강세"}]
     assert [r["title"] for r in take_turns([a, b], 3)] == ["美 고용 '깜짝 증가'…금리", "코스피 1%대 강세", "미 국채"]
     assert take_turns([], 3) == []
+
+
+def test_서버_오류는_다시_받고_막히면_바로_멈춤():
+    codes = iter([522, 200, 403])
+    client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(next(codes))))
+    assert _get(client, "https://a.kr/1", wait=0).status_code == 200
+    with pytest.raises(Blocked):
+        _get(client, "https://a.kr/2", wait=0)
+    assert next(codes, None) is None  # 막힌 주소는 한 번만 요청
