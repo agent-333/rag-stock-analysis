@@ -71,6 +71,24 @@ create table if not exists filings (
 );
 create index if not exists filings_dt_idx on filings (rcept_dt);
 
+-- 상장사 재무제표 핵심 계정 (app/ingest/financials.py). 전체 계정은 드라이브 dart_fs_정리본.zip 에 있음
+-- as_of 기준으로 쓸 때: where available_at <= as_of
+create table if not exists financials (
+  stock_code   text not null,
+  corp_name    text not null,
+  bsns_year    int  not null,
+  period       text not null,             -- 1Q / H1 / 3Q / FY
+  item         text not null,             -- revenue, operating_income, net_income, assets ...
+  fs_div       text not null,             -- CFS 연결 / OFS 별도(연결이 없는 회사)
+  currency     text not null,             -- 대부분 KRW, 일부 USD
+  amount       double precision,          -- 재무상태표: 기말 잔액 / 손익·현금흐름·감가상각비: 연초부터 누계
+  amount_3m    double precision,          -- 손익계산서 분기 3개월 값 (FY 와 다른 표는 비어 있음)
+  rcept_no     text not null,             -- 값을 가져온 공시(정정본일 수 있음)
+  available_at date not null,             -- 최초 접수일 다음 날 (미래 정보 차단용)
+  revised      boolean not null,          -- true = 나중에 나온 정정본의 값 (과거 시험 때 주의)
+  primary key (stock_code, bsns_year, period, item)
+);
+
 -- 만든 리포트 저장 (같은 기준일은 다시 만들지 않음 → Claude 요금 절약, 백테스트 결과 보관)
 create table if not exists reports (
   as_of      date primary key,
@@ -84,6 +102,7 @@ alter table observations enable row level security;
 alter table documents    enable row level security;
 alter table chunks       enable row level security;
 alter table filings      enable row level security;
+alter table financials   enable row level security;
 alter table reports      enable row level security;
 
 -- ③ 하이브리드 검색 ---------------------------------------------------

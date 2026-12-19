@@ -49,6 +49,21 @@ psql -d rag_stock -c 'select count(*) from chunks'          # 백업 날짜 기�
 cd backend && .venv/bin/python -m app.rag.search "외국인 반도체 순매도" 2026-11-30   # 1초 안에 결과
 ```
 
+## DB에 넣는 명령 (영환)
+
+`backend` 폴더에서 실행합니다. 모두 여러 번 실행해도 안전합니다.
+
+| 자료 | 명령 | 들어가는 곳 |
+|---|---|---|
+| 매일 뉴스 | `.venv/bin/python -m app.ingest.news` (매일 07:50, 18:00 자동 실행) | `documents`, `chunks` |
+| 지난 뉴스 | `.venv/bin/python -m app.ingest.news --since 날짜 --until 날짜` | `documents`, `chunks` |
+| 미국 시황 기사 (Tavily) | `.venv/bin/python -m app.ingest.us_news` | `documents`, `chunks` |
+| 상장사 재무제표 핵심 계정 14개 | `.venv/bin/python -m app.ingest.financials` | `financials` |
+
+`financials` 는 처음 한 번 `psql -d rag_stock -f backend/app/db/schema.sql` 로 표를 만든 뒤 씁니다.
+`amount` 는 재무상태표면 기말 잔액, 손익·현금흐름이면 연초부터의 누계입니다. 분기 3개월 손익은 `amount_3m` 을 씁니다.
+과거 날짜로 시험할 때는 `available_at <= 기준일` 로 자르고, `revised = true`(나중에 정정된 값)를 주의합니다.
+
 ## 백업 만들기 (영환)
 
 ```bash
