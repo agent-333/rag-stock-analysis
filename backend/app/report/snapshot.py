@@ -34,6 +34,20 @@ OVERNIGHT = {  # 한국 시각 새벽에 끝나는 미국 장 (available_at = �
     "WTI": "fred:WTI",
 }
 INDICES = {**KOREA, **OVERNIGHT}
+# 토스 종가가 없는 날(12/10~ 자료 끊김)은 같은 종가를 KRX 자료로 채움 (겹치는 237일 값 모두 같음, 12/21 확인)
+FALLBACK = {KOREA["KOSPI"]: "krx:KOSPI:코스피:close", KOREA["KOSDAQ"]: "krx:KOSDAQ:코스닥:close",
+            # 미국 지수는 FRED 공식 값으로 (2025~ 겹치는 485일: S&P 모두 같음, 나스닥 6일만 0.1 이내 차이)
+            OVERNIGHT["S&P500"]: "fred:SP500", OVERNIGHT["NASDAQ"]: "fred:NASDAQ"}
+
+
+def _with_fallback(keys: list[str]) -> list[str]:
+    return keys + [FALLBACK[k] for k in keys if k in FALLBACK]
+
+
+def merge_fallback(main: list[tuple[date, float]], extra: list[tuple[date, float]], n: int) -> list[tuple[date, float]]:
+    """최신순 두 목록을 합침: 같은 날은 main 값, main 에 없는 날만 extra 값. 최신 n개."""
+    have = {d for d, _ in main}
+    return sorted(main + [r for r in extra if r[0] not in have], reverse=True)[:n]
 FLOWS = {  # (시장, 투자자): 순매수 (원)
     (m, who): f"toss:{m}:{key}_net"
     for m in ("KOSPI", "KOSDAQ")
@@ -61,20 +75,20 @@ def latest_values(keys: list[str], as_of: date, n: int,
                  from observations
                  where series_key = any(%s) and date <= %s and available_at <= %s) t
                where rn <= %s order by series_key, date desc""",
-            (keys, as_of, available_by or as_of, n),
+            (_with_fallback(keys), as_of, available_by or as_of, n),
         ).fetchall()
-    out: dict[str, list[tuple[date, float]]] = {k: [] for k in keys}
+    got: dict[str, list[tuple[date, float]]] = {k: [] for k in _with_fallback(keys)}
     for key, d, v in rows:
-        out[key].append((d, float(v)))
-    return out
+        got[key].append((d, float(v)))
+    return {k: merge_fallback(got[k], got[FALLBACK[k]], n) if k in FALLBACK else got[k] for k in keys}
 
 
 def prev_trading_day(report_date: date) -> date | None:
     """리포트 날짜 직전 한국 거래일 (KOSPI 종가가 있는 마지막 날)."""
     require("DATABASE_URL", DATABASE_URL)
     with psycopg.connect(DATABASE_URL) as conn:
-        return conn.execute("select max(date) from observations where series_key = %s and date < %s",
-                            (KOREA["KOSPI"], report_date)).fetchone()[0]
+        return conn.execute("select max(date) from observations where series_key = any(%s) and date < %s",
+                            (_with_fallback([KOREA["KOSPI"]]), report_date)).fetchone()[0]
 
 
 def index_row(name: str, vals: list[tuple[date, float]]) -> dict | None:
@@ -173,8 +187,8 @@ def has_close(day: date) -> bool:
     """그날 KOSPI 종가가 DB에 있는지 (한국 장이 열렸고 자료도 들어온 날)."""
     require("DATABASE_URL", DATABASE_URL)
     with psycopg.connect(DATABASE_URL) as conn:
-        return conn.execute("select exists(select 1 from observations where series_key = %s and date = %s)",
-                            (KOREA["KOSPI"], day)).fetchone()[0]
+        return conn.execute("select exists(select 1 from observations where series_key = any(%s) and date = %s)",
+                            (_with_fallback([KOREA["KOSPI"]]), day)).fetchone()[0]
 
 
 if __name__ == "__main__":

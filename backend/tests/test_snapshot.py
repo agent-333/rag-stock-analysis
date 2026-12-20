@@ -84,3 +84,10 @@ def test_오래된_값은_표에서_뺌():
             "j": [(date(2026, 11, 27), 2.0), (date(2026, 11, 26), 1.0)]}
     rows = snapshot.fresh_rows({"끊긴 자료": "k", "어제 자료": "j"}, vals, date(2026, 11, 27))
     assert [r["name"] for r in rows] == ["어제 자료"]
+
+
+def test_토스_종가가_없는_날만_KRX_종가로_채움():
+    toss = [(date(2026, 12, 9), 100.0), (date(2026, 12, 8), 99.0)]
+    krx = [(date(2026, 12, 11), 103.0), (date(2026, 12, 10), 102.0), (date(2026, 12, 9), 555.0)]
+    assert snapshot.merge_fallback(toss, krx, 3) == [
+        (date(2026, 12, 11), 103.0), (date(2026, 12, 10), 102.0), (date(2026, 12, 9), 100.0)]
