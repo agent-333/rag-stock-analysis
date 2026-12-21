@@ -175,8 +175,8 @@ def build_snapshot(report_date: date) -> dict:
     if filings and filings["date"] != base.isoformat():
         filings = None  # 공시 건수는 하루치 숫자라 수급처럼 어제 것만 (자료가 늦으면 앞 날짜 공시를 어제 것처럼 보이지 않음)
     overnight = [r for name, key in OVERNIGHT.items() if (r := overnight_row(name, us[key], base))]
-    if not any(r["name"] == "S&P500" for r in overnight):
-        overnight = []  # 미국 주식시장 휴장: 휴일에도 값이 있는 VIX 만 덩그러니 남지 않게
+    if not any(r["name"] in ("S&P500", "NASDAQ") for r in overnight):
+        overnight = []  # 미국 주식시장 휴장: 휴일에도 값이 있는 VIX 만 덩그러니 남지 않게 (FRED 는 S&P 를 하루 늦게 올리기도 해 나스닥도 봄)
     return {"report_date": report_date.isoformat(), "base_date": base.isoformat(),
             "korea": fresh_rows(KOREA, kr, base), "flows": flows,
             "overnight": overnight,
