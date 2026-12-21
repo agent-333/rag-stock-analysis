@@ -1,11 +1,12 @@
 """정헌 님이 Tavily 로 모은 미국 시황 기사(금리·물가·고용·관세·반도체·환율 등 10개 주제)를 뉴스로 넣습니다.
 
-실행: cd backend && .venv/bin/python -m app.ingest.us_news
+실행: cd backend && .venv/bin/python -m app.ingest.us_news [results.jsonl ...]
 드라이브의 '4팀_미국데이터*.zip' 들을 풀지 않고 바로 읽습니다. 이미 넣은 기사는 건너뜁니다.
 종목별 뉴스(Finnhub, 130만 건 이상)와 실적 발표 원문(SEC)은 지수 시황과 거리가 멀고 커서 넣지 않습니다.
 """
 import hashlib
 import json
+import sys
 import zipfile
 from datetime import datetime, timedelta
 from typing import Iterator
@@ -43,7 +44,8 @@ def read_zips() -> Iterator[dict]:
 def main() -> None:
     require("DATABASE_URL", DATABASE_URL)
     require("DATA_DIR", DATA_DIR)
-    raw = list(read_zips())
+    # 파일을 주면 그 파일(수집 스크립트가 새로 만든 results.jsonl), 없으면 드라이브 zip
+    raw = [json.loads(l) for f in sys.argv[1:] for l in open(f) if l.strip()] or list(read_zips())
     rows = {x["doc_id"]: x for r in raw if (x := parse_row(r))}
     print(f"미국 기사 {len(raw)}건 중 쓸 것 {len(rows)}건, 새로 저장 {len(insert(list(rows.values())))}건")
 
