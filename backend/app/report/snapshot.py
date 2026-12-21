@@ -35,13 +35,15 @@ OVERNIGHT = {  # 한국 시각 새벽에 끝나는 미국 장 (available_at = �
 }
 INDICES = {**KOREA, **OVERNIGHT}
 # 토스 종가가 없는 날(12/10~ 자료 끊김)은 같은 종가를 KRX 자료로 채움 (겹치는 237일 값 모두 같음, 12/21 확인)
-FALLBACK = {KOREA["KOSPI"]: "krx:KOSPI:코스피:close", KOREA["KOSDAQ"]: "krx:KOSDAQ:코스닥:close",
+# 그래도 없는 날(KRX 자료도 12/18 까지)은 Yahoo 값으로 (매일 받음, KRX 공식 API 연결 전까지의 다리)
+FALLBACK = {KOREA["KOSPI"]: ("krx:KOSPI:코스피:close", "yf:^KS11:close"),
+            KOREA["KOSDAQ"]: ("krx:KOSDAQ:코스닥:close", "yf:^KQ11:close"),
             # 미국 지수는 FRED 공식 값으로 (2025~ 겹치는 485일: S&P 모두 같음, 나스닥 6일만 0.1 이내 차이)
-            OVERNIGHT["S&P500"]: "fred:SP500", OVERNIGHT["NASDAQ"]: "fred:NASDAQ"}
+            OVERNIGHT["S&P500"]: ("fred:SP500",), OVERNIGHT["NASDAQ"]: ("fred:NASDAQ",)}
 
 
 def _with_fallback(keys: list[str]) -> list[str]:
-    return keys + [FALLBACK[k] for k in keys if k in FALLBACK]
+    return keys + [f for k in keys for f in FALLBACK.get(k, ())]
 
 
 def merge_fallback(main: list[tuple[date, float]], extra: list[tuple[date, float]], n: int) -> list[tuple[date, float]]:
@@ -80,7 +82,12 @@ def latest_values(keys: list[str], as_of: date, n: int,
     got: dict[str, list[tuple[date, float]]] = {k: [] for k in _with_fallback(keys)}
     for key, d, v in rows:
         got[key].append((d, float(v)))
-    return {k: merge_fallback(got[k], got[FALLBACK[k]], n) if k in FALLBACK else got[k] for k in keys}
+    out = {}
+    for k in keys:
+        out[k] = got[k]
+        for f in FALLBACK.get(k, ()):  # 앞 순서가 우선
+            out[k] = merge_fallback(out[k], got[f], n)
+    return out
 
 
 def prev_trading_day(report_date: date) -> date | None:

@@ -91,3 +91,16 @@ def test_토스_종가가_없는_날만_KRX_종가로_채움():
     krx = [(date(2026, 12, 11), 103.0), (date(2026, 12, 10), 102.0), (date(2026, 12, 9), 555.0)]
     assert snapshot.merge_fallback(toss, krx, 3) == [
         (date(2026, 12, 11), 103.0), (date(2026, 12, 10), 102.0), (date(2026, 12, 9), 100.0)]
+
+
+def test_yahoo_종가는_거래소_날짜로_읽고_장중인_마지막_봉은_뺌():
+    from app.ingest.refresh_index import yahoo_rows
+    chart = {"chart": {"result": [{
+        "meta": {"exchangeTimezoneName": "Asia/Seoul",
+                 "currentTradingPeriod": {"regular": {"start": 1766534400, "end": 1766557800}}},
+        "timestamp": [1766361600, 1766448000, 1766534400],  # 2025-12-22·23·24 09:00 KST
+        "indicators": {"quote": [{"close": [100.0, None, 102.0]}]}}]}}
+    assert yahoo_rows(chart, now=1766560000)[1] == [{"date": "2025-12-22", "close": 100.0}, {"date": "2025-12-24", "close": 102.0}]
+    assert yahoo_rows(chart, now=1766540000)[1] == [{"date": "2025-12-22", "close": 100.0}]  # 24일 장중
+    chart["chart"]["result"][0]["meta"]["currentTradingPeriod"]["regular"] = {"start": 1766620800, "end": 1766644200}
+    assert len(yahoo_rows(chart, now=1766600000)[1]) == 2  # 다음 장이 아직 안 열림: 끝난 24일 종가는 둠
