@@ -104,3 +104,18 @@ def test_yahoo_종가는_거래소_날짜로_읽고_장중인_마지막_봉은_�
     assert yahoo_rows(chart, now=1766540000)[1] == [{"date": "2025-12-22", "close": 100.0}]  # 24일 장중
     chart["chart"]["result"][0]["meta"]["currentTradingPeriod"]["regular"] = {"start": 1766620800, "end": 1766644200}
     assert len(yahoo_rows(chart, now=1766600000)[1]) == 2  # 다음 장이 아직 안 열림: 끝난 24일 종가는 둠
+
+
+def test_한투_투자자_매매는_백만원을_원으로_바꾸고_오늘_값은_장_끝난_뒤만():
+    from datetime import date
+    from app.ingest.refresh_index import kis_rows
+    out = [{"stck_bsop_date": "20261221", "frgn_ntby_tr_pbmn": "-1234", "orgn_ntby_tr_pbmn": "500", "prsn_ntby_tr_pbmn": ""},
+           {"stck_bsop_date": "20261218", "frgn_ntby_tr_pbmn": "10", "orgn_ntby_tr_pbmn": "-20", "prsn_ntby_tr_pbmn": "10"}]
+    _, obs = kis_rows(out, "KOSPI", date(2026, 12, 21), after_close=False)
+    assert sorted(obs) == [("kis:KOSPI:foreigner_net", date(2026, 12, 18)), ("kis:KOSPI:individual_net", date(2026, 12, 18)),
+                           ("kis:KOSPI:institution_net", date(2026, 12, 18))]
+    _, obs = kis_rows(out, "KOSPI", date(2026, 12, 21), after_close=True)
+    assert obs[("kis:KOSPI:foreigner_net", date(2026, 12, 21))][2] == -1_234_000_000
+    assert ("kis:KOSPI:individual_net", date(2026, 12, 21)) not in obs  # 빈 값은 뺌
+    import app.report.snapshot as snapshot
+    assert snapshot.FALLBACK["toss:KOSPI:foreigner_net"] == ("kis:KOSPI:foreigner_net",)

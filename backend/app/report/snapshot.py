@@ -55,6 +55,7 @@ FLOWS = {  # (시장, 투자자): 순매수 (원)
     for m in ("KOSPI", "KOSDAQ")
     for who, key in (("외국인", "foreigner"), ("기관", "institution"), ("개인", "individual"))
 }
+FALLBACK.update({k: (k.replace("toss:", "kis:", 1),) for k in FLOWS.values()})  # 토스(12/09까지) 다음 한투 API
 BASE_RATE, CPI = "ecos:base_rate", "ecos:cpi"
 FRESH_DAYS = 7  # 이보다 오래된 값은 '어제·간밤' 표에 넣지 않음 (자료가 끊긴 시리즈)
 # 시황에 의미 있는 공시 종류: 제목에 이 말이 들어가면 셈

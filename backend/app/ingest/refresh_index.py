@@ -1,13 +1,16 @@
 """'지수 DATA' 중 한국은행(ECOS)·미국 연준(FRED) 값을 공식 API 로, 해외 지수·선물 17개를 Yahoo 로 이어 받아,
+코스피·코스닥 투자자별(외국인·기관·개인) 순매수를 한국투자증권 Open API 로 이어 받아,
 드라이브에 원본을 남기고 DB 에 넣습니다.
 
 실행: cd backend && .venv/bin/python -m app.ingest.refresh_index
 backend/.env 에 ECOS_API_KEY, FRED_API_KEY 가 필요합니다 (둘 다 무료 발급). 없는 쪽은 건너뜁니다.
+한투는 KIS_APP_KEY, KIS_APP_SECRET 이 필요합니다 (한투 계좌 + KIS Developers 신청). 없으면 건너뜁니다.
 Yahoo 는 키가 필요 없고, DB 에 이미 있는 yf: 시리즈(정헌 님 yfinance 자료)를 yfinance 가 쓰는 주소로 직접 받습니다.
 받을 항목과 통계 코드는 드라이브의 기존 원본 파일(meta)을 그대로 따릅니다. 여러 번 실행해도 안전합니다 (같은 날짜는 덮어씀).
 """
 import json
 import os
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -91,6 +94,82 @@ def refresh_yahoo() -> tuple[dict, dict]:
     return series, obs
 
 
+KIS = "https://openapi.koreainvestment.com:9443"
+KIS_MARKETS = {"KOSPI": ("0001", "KSP"), "KOSDAQ": ("1001", "KSQ")}  # 업종코드, 시장코드 (공식 예제 기준)
+KIS_WHO = {"foreigner": ("frgn", "외국인"), "institution": ("orgn", "기관"), "individual": ("prsn", "개인")}
+KIS_UNIT = 1_000_000  # shortcut: 거래대금이 백만원 단위라고 봄, 키가 나오면 토스 값(12/09 이전)과 겹치는 날로 확인
+TOKEN_FILE = Path.home() / ".cache" / "rag_stock_kis_token.json"
+
+
+def kis_rows(output: list[dict], market: str, today: date, after_close: bool) -> tuple[dict, dict]:
+    """한투 '시장별 투자자매매동향(일별)' 응답 → 토스와 같은 모양의 순매수 시리즈(원). 오늘 값은 장 끝난 뒤만."""
+    series, obs = {}, {}
+    for who, (code, label) in KIS_WHO.items():
+        s = {"series_key": f"kis:{market}:{who}_net", "source": "kis", "name": f"{market} {label} 순매수",
+             "unit": "원", "freq": "D"}
+        for r in output:
+            v, d = r.get(f"{code}_ntby_tr_pbmn"), r.get("stck_bsop_date")
+            if v in (None, "") or not d:
+                continue
+            day = datetime.strptime(d, "%Y%m%d").date()
+            if day < today or after_close:
+                series[s["series_key"]] = s
+                obs[(s["series_key"], day)] = (s["series_key"], day, float(v) * KIS_UNIT, day)
+    return series, obs
+
+
+def kis_token(app: str, secret: str) -> str:
+    """한투 접근 토큰. 하루 유효하고 발급할 때마다 알림톡이 가서, 파일에 두고 다시 씁니다."""
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if TOKEN_FILE.exists() and (t := json.loads(TOKEN_FILE.read_text()))["expires"] > now:
+        return t["token"]
+    r = httpx.post(f"{KIS}/oauth2/tokenP", json={"grant_type": "client_credentials", "appkey": app, "appsecret": secret},
+                   timeout=30)
+    r.raise_for_status()
+    j = r.json()
+    TOKEN_FILE.parent.mkdir(exist_ok=True)
+    TOKEN_FILE.write_text(json.dumps({"token": j["access_token"], "expires": j["access_token_token_expired"]}))
+    TOKEN_FILE.chmod(0o600)
+    return j["access_token"]
+
+
+def refresh_kis(app: str, secret: str, today: date) -> tuple[dict, dict]:
+    """최근 2주 평일마다 코스피·코스닥 투자자별 순매수를 받아 원본 파일로 남기고, 시리즈·관측값을 돌려줍니다."""
+    try:
+        token = kis_token(app, secret)
+    except (httpx.HTTPError, KeyError) as e:
+        print(f"한투 토큰 발급 실패 ({type(e).__name__}). 앱키·시크릿을 확인해 주세요.")
+        return {}, {}
+    headers = {"authorization": f"Bearer {token}", "appkey": app, "appsecret": secret,
+               "tr_id": "FHPTJ04040000", "custtype": "P", "content-type": "application/json; charset=utf-8"}
+    now = datetime.now(KST)
+    days = [today - timedelta(n) for n in range(14) if (today - timedelta(n)).weekday() < 5]
+    series, obs = {}, {}
+    for market, (code, mk) in KIS_MARKETS.items():
+        out = []
+        for d in days:
+            r = httpx.get(f"{KIS}/uapi/domestic-stock/v1/quotations/inquire-investor-daily-by-market", headers=headers,
+                          params={"FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": f"{d:%Y%m%d}",
+                                  "FID_INPUT_ISCD_1": mk, "FID_INPUT_DATE_2": f"{d:%Y%m%d}", "FID_INPUT_ISCD_2": code},
+                          timeout=30)
+            j = r.json() if r.status_code == 200 else {}
+            if j.get("rt_cd") != "0":
+                print(f"한투 {market} {d} 실패: {j.get('msg1') or r.status_code}")
+                continue
+            out += j.get("output") or []
+            time.sleep(0.1)  # 초당 호출 제한
+        folder = DATA_DIR / RAW / "kis" / f"investor_1d_{market}"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{now:%Y%m%d_%H%M%S}.json").write_text(
+            json.dumps({"source": "kis", "market": market, "fetched_at": now.isoformat(timespec="seconds"), "output": out},
+                       ensure_ascii=False), encoding="utf-8")
+        s, o = kis_rows(out, market, today, after_close=now.hour >= 16)
+        series |= s
+        obs |= o
+        print(f"한투 {market}: {len({k[1] for k in o})}일", flush=True)
+    return series, obs
+
+
 def refresh(src: str, key: str, today: date) -> tuple[dict, dict]:
     """src 폴더의 항목마다 새 값을 받아 원본 파일로 저장하고, 시리즈·관측값을 돌려줍니다."""
     series, obs = {}, {}
@@ -123,6 +202,12 @@ def main() -> None:
         series, obs = refresh(src, key, today)
         load(series, obs)
         print(f"{src} 완료: 시리즈 {len(series)}개, 값 {len(obs)}개 (마지막 날짜 {max((r[1] for r in obs.values()), default='-')})")
+    if (app := os.getenv("KIS_APP_KEY")) and (secret := os.getenv("KIS_APP_SECRET")):
+        series, obs = refresh_kis(app, secret, today)
+        load(series, obs)
+        print(f"한투 완료: 값 {len(obs)}개")
+    else:
+        print("KIS_APP_KEY / KIS_APP_SECRET 이 backend/.env 에 없어 외국인·기관 매매는 건너뜁니다.")
     series, obs = refresh_yahoo()
     load(series, obs)
     print(f"yahoo 완료: 시리즈 {len(series)}개, 값 {len(obs)}개 (마지막 날짜 {max((r[1] for r in obs.values()), default='-')})")
