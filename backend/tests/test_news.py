@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 import app.report.graph as graph
-from app.ingest.news import Blocked, _get, parse_article, parse_feed
+from app.ingest.news import Blocked, _get, parse_article, parse_feed, parse_finnhub
 from app.rag.search import take_turns
 
 ITEM = "<item><title><![CDATA[{t}]]></title><link>{l}</link><pubDate>{d}</pubDate><description><![CDATA[{s}]]></description></item>"
@@ -65,3 +65,12 @@ def test_서버_오류는_다시_받고_막히면_바로_멈춤():
     with pytest.raises(Blocked):
         _get(client, "https://a.kr/2", wait=0)
     assert next(codes, None) is None  # 막힌 주소는 한 번만 요청
+
+
+def test_미국_뉴스는_finnhub_시각을_한국시각으로_바꾸고_빈_제목은_뺌():
+    rows = parse_finnhub([
+        {"id": 7, "source": "Reuters", "headline": " Fed holds ", "summary": "s", "url": "https://x.com/a", "datetime": 1766275200},
+        {"id": 8, "source": "CNBC", "headline": "", "summary": "", "url": "https://x.com/b", "datetime": 1766275200},
+    ])
+    assert [r["doc_id"] for r in rows] == ["news:finnhub:7"]
+    assert rows[0]["title"] == "Fed holds" and rows[0]["published_ts"].endswith("+09:00")

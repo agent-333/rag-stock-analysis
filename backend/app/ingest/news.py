@@ -7,11 +7,13 @@ RSS 는 최근 하루 이틀 치만 주므로 매일(개장 전 8시 앞) 돌려
 2024년까지의 기사는 사이트가 자동 접근을 막아(403) 받지 않습니다. 중간에 막히면 우회하지 않고 멈춥니다.
 하루 허용량이 있습니다: 2026-12-19 에 2천여 건을 요청한 뒤 429(24시간 뒤 다시)를 받았습니다. 하루에 3~4일치만 받으세요.
 매일경제·연합뉴스는 robots.txt 에서 AI 학습용 수집을 막아 지난 기사를 받지 않습니다.
+미국 뉴스는 Finnhub 무료 시장 뉴스(최근 100건, 키 FINNHUB_API_KEY)를 같이 받습니다. 키가 없으면 건너뜁니다.
 기사 본문은 저작권 때문에 긁지 않습니다. 받은 원본은 DATA_DIR/뉴스/날짜.jsonl (지난 뉴스는 지난뉴스_연-월.jsonl) 에도 남깁니다 (팀 공유용).
 """
 import argparse
 import html
 import json
+import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -134,6 +136,29 @@ def fetch_past(day: date) -> list[dict]:
     return rows
 
 
+def parse_finnhub(items: list[dict]) -> list[dict]:
+    """Finnhub /news 응답 → 기사 목록. 제목·주소가 없으면 뺍니다."""
+    return [{"doc_id": f"news:finnhub:{n['id']}", "press": f"Finnhub/{n.get('source') or '?'}",
+             "title": n["headline"].strip(), "summary": (n.get("summary") or "").strip(), "url": n["url"],
+             "published_ts": datetime.fromtimestamp(n["datetime"], KST).isoformat()}
+            for n in items if (n.get("headline") or "").strip() and (n.get("url") or "").startswith("https://")]
+
+
+def fetch_us() -> list[dict]:
+    """미국 시장 뉴스(Finnhub 무료, 최근 100건). 키가 없거나 실패하면 빈 목록 (한국 뉴스 저장은 계속)."""
+    key = os.getenv("FINNHUB_API_KEY")
+    if not key:
+        return []
+    try:
+        r = httpx.get("https://finnhub.io/api/v1/news", params={"category": "general"},
+                      headers={"X-Finnhub-Token": key}, timeout=20)
+        r.raise_for_status()
+    except httpx.HTTPError as e:
+        print(f"미국 뉴스(Finnhub) 실패: {type(e).__name__}")
+        return []
+    return parse_finnhub(r.json())
+
+
 def insert(rows: list[dict]) -> list[dict]:
     """새 기사만 DB 에 넣고, 넣은 기사들을 돌려줍니다."""
     with psycopg.connect(DATABASE_URL) as conn:
@@ -189,7 +214,7 @@ def main() -> None:
             print(f"{day}: 증시·경제 기사 {len(rows)}건 중 새로 저장 {n}건", flush=True)  # 하루씩 저장 (끊겨도 남음)
         print("다시 받을 날짜:", ", ".join(failed) or "없음")
         return
-    rows = fetch()
+    rows = fetch() + fetch_us()
     if not rows:
         raise SystemExit("받은 뉴스가 없습니다. 인터넷 연결이나 RSS 주소를 확인해 주세요.")
     print(f"받은 기사 {len(rows)}건 중 새로 저장 {save(rows)}건")
