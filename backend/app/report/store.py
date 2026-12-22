@@ -11,11 +11,13 @@ from app.report.snapshot import build_snapshot
 
 
 def doc_texts(doc_ids: list[str]) -> dict[str, str]:
-    """문서별 본문 (조각을 순서대로 이어 붙임)."""
+    """문서별 본문 (조각을 순서대로 이어 붙이고, 원문 대조를 마친 인용이 있으면 뒤에 더함)."""
     with psycopg.connect(DATABASE_URL) as conn:
         return dict(conn.execute(
-            """select doc_id, string_agg(content, E'\\n' order by chunk_idx) from chunks
-               where doc_id = any(%s) group by doc_id""", (doc_ids,)).fetchall())
+            """select doc_id, string_agg(content, E'\\n' order by chunk_idx) || coalesce((
+                 select E'\\n' || string_agg(q->>'quote', E'\\n') from documents d, jsonb_array_elements(d.meta->'evidence') q
+                 where d.doc_id = chunks.doc_id), '')
+               from chunks where doc_id = any(%s) group by doc_id""", (doc_ids,)).fetchall())
 
 
 def load_report(as_of: date) -> dict | None:

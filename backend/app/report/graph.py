@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from app.config import ANTHROPIC_API_KEY, require
 from app.ingest.documents import CATEGORIES
-from app.rag.search import hybrid_search, news_search
+from app.rag.search import evidence_docs, hybrid_search, news_search
 from app.report.check import check_report
 from app.report.evidence import add_evidence, code_draft
 from app.report.predict import predict, track_record
@@ -99,7 +99,8 @@ def _system(report_date: str, base_date: str) -> str:
 2. 해석과 근거는 [참고 문서]에서만 가져오고, 쓴 문서의 doc_id를 sources에 넣는다. 목록에 없는 doc_id는 쓰지 않는다.
 3. {report_date} 아침 이후의 일(오늘 장 결과 등)은 모른다. 학습으로 알고 있는 그 이후 정보는 쓰지 않는다.
 4. 문서 문장을 그대로 옮기지 말고 요약해서 쓴다.
-5. 한국어, 짧고 쉬운 문장.
+5. 한국어, 짧고 쉬운 문장, 끝은 모두 '~습니다'. 읽는 사람은 주식 초보다. 약어와 전문용어는 처음 나올 때 괄호로 뜻을 짧게 푼다.
+   예: VIX(미국 증시 불안 지수), EWY(미국에 상장된 한국 주식 ETF), FOMC(미국 기준금리 회의), 매파적(금리를 올리려는 쪽), 90% 구간(10번 중 9번은 이 안).
 6. 해설·요인·섹터 속 숫자는 위 표·예측이나 그 항목 sources 문서에 있는 것만 쓴다.
 7. '무조건', '반드시', '확실히' 같은 단정, '오를 것이다' 같은 방향 단정, 사거나 팔라는 권유 대신 '~할 수 있다', '~라는 시각이 있다'처럼 가능성으로 쓴다.
 8. 어제 장 해설(yesterday)은 [어제 한국 장] 숫자로 '무슨 일이 있었나'(지수·수급·환율·금리 변화)를 쓴다.
@@ -109,6 +110,7 @@ def _system(report_date: str, base_date: str) -> str:
    '문서가 없어서'처럼 리포트를 쓰는 과정 이야기는 쓰지 않는다.
    kind="뉴스" 문서는 어제 장이 열린 뒤부터 오늘 아침 8시까지 나온 기사다. 어제 움직임과 간밤 일의 직접 원인은 여기서 먼저 찾되,
    제목과 요약만 있으므로 거기 적힌 내용까지만 쓴다.
+   문서 안의 [원문 대조를 마친 인용]은 원문에 있는 문장인지 이미 확인한 것이다. 이유를 쓸 때 이 문장을 먼저 살펴보고, 옮길 때는 우리말로 요약한다.
 9. 간밤 미국 영향(us_impact)은 [간밤 미국·글로벌] 숫자(특히 반도체, 나스닥, MSCI 한국 ETF, VIX, 달러)로 오늘 한국 장에 줄 수 있는 영향을 쓴다.
    간밤 표가 비어 있으면 '반영할 간밤 미국 장 자료가 없다'고만 쓰고, 휴장이라고 단정하거나 숫자를 지어내지 않는다.
 10. 오늘 전망은 [모델 예측]의 범위를 중심으로 쓴다. 이 모델은 방향을 맞히는 힘이 약하므로 '오른다/내린다'로 단정하지 말고
@@ -198,6 +200,19 @@ def news_window(base: date, report_date: date) -> tuple[datetime, datetime]:
     return datetime.combine(base, time(9), KST), datetime.combine(report_date, time(8), KST)
 
 
+def add_quotes(docs: list[dict], found: list[dict]) -> list[dict]:
+    """원문 대조를 마친 인용을 문서에 붙입니다. 검색에 안 걸린 문서는 새로 더합니다."""
+    by_id = {d["doc_id"]: d for d in docs}
+    for e in found:
+        text = "[원문 대조를 마친 인용] " + " / ".join(f"{q['label']}: \"{q['quote']}\"" for q in e["quotes"])
+        if e["doc_id"] in by_id:
+            by_id[e["doc_id"]]["chunks"].append(text)
+        else:
+            by_id[e["doc_id"]] = {**{k: e[k] for k in ("doc_id", "title", "broker", "published_at")}, "score": 0.0, "chunks": [text],
+                                  **({"kind": "뉴스"} if e["source"] == "news" else {})}
+    return list(by_id.values())
+
+
 def retrieve_node(s: State) -> State:
     if not s["queries"]:
         return {"docs": []}
@@ -209,7 +224,8 @@ def retrieve_node(s: State) -> State:
         docs += pick_docs(find(q), _base(s), SECTOR_DOCS)
     found = news_search(s["queries"], *window, k=MAX_NEWS) + (news_search(by_sector, *window, k=len(by_sector)) if by_sector else [])
     news = [{**{k: h[k] for k in ("doc_id", "title", "broker", "published_at", "score")}, "chunks": [h["content"]], "kind": "뉴스"} for h in found]
-    return {"docs": list({d["doc_id"]: d for d in reversed(docs + news)}.values())[::-1]}  # 두 번 나온 문서는 처음 것만
+    unique = list({d["doc_id"]: d for d in reversed(docs + news)}.values())[::-1]  # 두 번 나온 문서는 처음 것만
+    return {"docs": add_quotes(unique, evidence_docs(_base(s), *window))}
 
 
 def _docs_text(docs: list[dict]) -> str:

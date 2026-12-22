@@ -43,6 +43,20 @@ def news_search(queries: list[str], since: datetime, until: datetime, k: int = 8
     return take_turns(ranked, k)
 
 
+def evidence_docs(base: date, since: datetime, until: datetime, k: int = 3) -> list[dict]:
+    """원문 대조를 마친 인용(meta.evidence, 정헌 님 자료)이 있는 문서: 어제(base) 리포트 k개 + since~until 뉴스 k개.
+
+    여러 주제를 다룬 문서부터 고른다. 이런 자료가 없는 날은 빈 목록.
+    """
+    require("DATABASE_URL", DATABASE_URL)
+    pick = """select doc_id, title, broker, published_at, source, meta->'evidence' as quotes from documents
+              where meta ? 'evidence' and {} order by jsonb_array_length(meta->'evidence') desc, doc_id limit %s"""
+    with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
+        return (conn.execute(pick.format("source <> 'news' and published_at = %s"), (base, k)).fetchall()
+                + conn.execute(pick.format("source = 'news' and (meta->>'published_ts')::timestamptz between %s and %s"),
+                               (since, until, k)).fetchall())
+
+
 def take_turns(ranked: list[list[dict]], k: int) -> list[dict]:
     """질문별 순위 목록에서 돌아가며 한 건씩, 같은 제목(지면·온라인 중복)은 한 번만 k개."""
     picked: dict[str, dict] = {}
