@@ -57,3 +57,15 @@ def test_krx_web_short_value_total() -> None:
     d = date(2026, 11, 30)
     assert [r for _, r in parse_krx_web("short_investor_daily_kosdaq_value", doc)] == [
         ("krx:KOSDAQ:short_value", d, 184689389632.0, d)]
+
+
+def test_토스_추가분은_exported_at_당일을_버림(tmp_path):
+    import json
+
+    from app.ingest.structured import collect_toss_since
+    d = tmp_path / "toss_since_20261210"
+    d.mkdir()
+    row = lambda day: {"date": day, "foreigner": {"netAmount": 5}}
+    (d / "investor_1d_KOSPI.json").write_text(json.dumps(
+        {"exported_at": "2026-12-21T21:00:00+09:00", "data": [row("2026-12-18"), row("2026-12-21")]}))
+    assert [r[1].isoformat() for _, r in collect_toss_since(tmp_path)] == ["2026-12-18"]

@@ -167,6 +167,13 @@ def collect(raw_dir: Path) -> tuple[dict[str, dict], dict[tuple[str, date], Row]
     return series, obs
 
 
+def collect_toss_since(data_dir: Path) -> Iterator[tuple[dict, Row]]:
+    """'toss_since_*' 폴더 (정헌 님 토스 추가분)를 읽습니다. 받은 시각 칸 이름만 exported_at 으로 다릅니다."""
+    for f in sorted(data_dir.glob("toss_since_*/*.json")):
+        doc = json.loads(f.read_text(encoding="utf-8"))
+        yield from parse_file("toss", f.stem, {**doc, "fetched_at": doc["exported_at"]})
+
+
 def load(series: dict[str, dict], obs: dict[tuple[str, date], Row]) -> None:
     """시리즈와 관측값을 DB 에 넣습니다 (COPY 로 임시 테이블에 올린 뒤 한 번에 덮어쓰기)."""
     with psycopg.connect(DATABASE_URL) as conn:
@@ -192,7 +199,7 @@ def main() -> None:
     if not raw_dir.is_dir():
         raise SystemExit(f"'{RAW}' 폴더가 DATA_DIR 안에 없습니다.")
     series, obs = collect(raw_dir)
-    for s, row in (*collect_krx(DATA_DIR), *collect_krx_web(DATA_DIR)):
+    for s, row in (*collect_krx(DATA_DIR), *collect_krx_web(DATA_DIR), *collect_toss_since(DATA_DIR)):
         series[s["series_key"]] = s
         obs[(row[0], row[1])] = row
     load(series, obs)

@@ -45,7 +45,7 @@ def load_meta() -> dict[str, dict]:
     for f in (f for d in hankyung_dirs() for f in d.glob("목록_*.csv")):
         with f.open(encoding="utf-8-sig") as fh:
             for r in csv.DictReader(fh):
-                meta.setdefault(r["리포트번호"], r)
+                meta.setdefault(r.get("리포트번호") or r["report_idx"], r)  # 2024~2025 추가본 목록은 report_idx 열
     return meta
 
 
