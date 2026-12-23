@@ -101,6 +101,8 @@ def test_AI를_못_쓰는_날에도_리포트가_나옴(monkeypatch):
     monkeypatch.setattr(graph, "build_snapshot", lambda d: snap)
     monkeypatch.setattr(graph, "predict", lambda *a: PRED)
     monkeypatch.setattr(graph, "track_record", lambda *a: RECORD)
+    monkeypatch.setattr(graph, "pick_sectors", lambda *a: [])
+    monkeypatch.setattr(graph, "evidence_docs", lambda *a: [])
     out = graph.generate_report(date(2026, 11, 30))
     assert out["check"]["writer"] == "코드" and out["check"]["passed"] and not out["check"]["errors"], out["evidence"]["checks"]
     assert code_draft(TABLE)["one_line"] == out["one_line"]

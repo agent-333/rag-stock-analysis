@@ -36,6 +36,7 @@ def test_검색_단계는_뉴스를_따로_찾아_붙임(monkeypatch):
     monkeypatch.setattr(graph, "hybrid_search", lambda q, d, k, categories: calls.update(cats=categories) or [hit])
     monkeypatch.setattr(graph, "news_search", lambda qs, a, b, k: calls.update(until=b) or [
         {**hit, "doc_id": "news:yna:1", "broker": "연합뉴스", "published_at": date(2026, 12, 21)}])
+    monkeypatch.setattr(graph, "evidence_docs", lambda *a: [])
     docs = graph.retrieve_node({"queries": ["반도체"], "report_date": date(2026, 12, 21), "snapshot": {"base_date": "2026-12-18"}})["docs"]
     assert [d["doc_id"] for d in docs] == ["hankyung:1", "news:yna:1"] and "뉴스" not in calls["cats"]
     assert calls["until"].hour == 8 and 'kind="뉴스"' in graph._docs_text(docs) and 'kind="증권사 리포트"' in graph._docs_text(docs)
