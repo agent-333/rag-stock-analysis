@@ -245,3 +245,6 @@ chroma_db/
 .DS_Store
 .idea/
 .vscode/
+
+# app.daily 가 만든 리포트 HTML
+backend/output/

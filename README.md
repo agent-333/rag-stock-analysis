@@ -28,13 +28,23 @@ rag-stock-analysis/
 
 ## 🚀 시작하기
 
-> 개발 환경이 정해지면 업데이트 예정
-
 ```bash
 git clone https://github.com/agent-333/rag-stock-analysis.git
 cd rag-stock-analysis
 cp backend/.env.example backend/.env   # 본인 API 키 입력
 ```
+
+### 아침 시황 리포트 만들기
+
+처음 한 번 `cd backend`에서 가상환경을 만들고(`python -m venv .venv`, `.venv/bin/pip install -r requirements.txt`), [로컬 DB](docs/local-db.md)를 준비합니다. 그다음부터는 한 줄입니다.
+
+```bash
+cd backend
+.venv/bin/python -m app.daily              # 오늘 (아침 8시 넘어서): 자료 수집 → 예측 읽기 → 리포트 → HTML
+.venv/bin/python -m app.daily 2026-12-01   # 지난 날짜
+```
+
+결과는 `backend/output/`에 HTML로 저장됩니다. 리포트를 새로 쓸 때만 Claude 요금이 들고, 이미 만든 날짜는 DB에서 꺼냅니다.
 
 ## 🤝 협업 규칙
 

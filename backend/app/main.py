@@ -47,9 +47,8 @@ def _cached_report(as_of: date) -> dict:
     return body
 
 
-@app.get("/report")
-def report(as_of: date = Query(description="리포트 날짜 YYYY-MM-DD. 그날 아침 장 시작 전 기준 (어제 장 마감·간밤 미국 장까지)")) -> dict:
-    """그날 아침 장 시작 전 전망 리포트 JSON (처음 요청은 1분 안팎 걸림)."""
+def check_date(as_of: date) -> None:
+    """그 날짜 아침 리포트를 만들 수 있는지 봅니다. 안 되면 이유를 담은 HTTPException (app.daily 도 같이 씀)."""
     today = _today()
     if as_of > today:
         raise HTTPException(400, "기준일은 오늘 이후일 수 없습니다.")
@@ -66,6 +65,12 @@ def report(as_of: date = Query(description="리포트 날짜 YYYY-MM-DD. 그날 
     if as_of == today and (as_of - date.fromisoformat(snap["base_date"])).days > 4:
         raise HTTPException(503, f"시장 자료가 {snap['base_date']}까지만 있어 오늘 아침 리포트를 만들 수 없습니다. "
                                  "자료를 업데이트한 뒤 다시 시도해 주세요.")
+
+
+@app.get("/report")
+def report(as_of: date = Query(description="리포트 날짜 YYYY-MM-DD. 그날 아침 장 시작 전 기준 (어제 장 마감·간밤 미국 장까지)")) -> dict:
+    """그날 아침 장 시작 전 전망 리포트 JSON (처음 요청은 1분 안팎 걸림)."""
+    check_date(as_of)
     try:
         return _cached_report(as_of)
     except (RuntimeError, anthropic.APIError) as e:
