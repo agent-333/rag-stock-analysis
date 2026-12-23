@@ -35,7 +35,7 @@ OVERNIGHT = {  # 한국 시각 새벽에 끝나는 미국 장 (available_at = �
 }
 INDICES = {**KOREA, **OVERNIGHT}
 # 토스 종가가 없는 날(12/10~ 자료 끊김)은 같은 종가를 KRX 자료로 채움 (겹치는 237일 값 모두 같음, 12/21 확인)
-# 그래도 없는 날(KRX 자료도 12/18 까지)은 Yahoo 값으로 (매일 받음, KRX 공식 API 연결 전까지의 다리)
+# 그래도 없는 날(KRX 공식 API 는 하루치가 다음 날 나옴)은 Yahoo 값으로
 FALLBACK = {KOREA["KOSPI"]: ("krx:KOSPI:코스피:close", "yf:^KS11:close"),
             KOREA["KOSDAQ"]: ("krx:KOSDAQ:코스닥:close", "yf:^KQ11:close"),
             # 미국 지수는 FRED 공식 값으로 (2025~ 겹치는 485일: S&P 모두 같음, 나스닥 6일만 0.1 이내 차이)

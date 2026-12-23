@@ -1,10 +1,12 @@
 """'지수 DATA' 중 한국은행(ECOS)·미국 연준(FRED) 값을 공식 API 로, 해외 지수·선물 17개를 Yahoo 로 이어 받아,
 코스피·코스닥 투자자별(외국인·기관·개인) 순매수를 한국투자증권 Open API 로 이어 받아,
+코스피·코스닥 지수와 업종 지수 종가를 KRX Open API 로 이어 받아,
 드라이브에 원본을 남기고 DB 에 넣습니다.
 
 실행: cd backend && .venv/bin/python -m app.ingest.refresh_index
 backend/.env 에 ECOS_API_KEY, FRED_API_KEY 가 필요합니다 (둘 다 무료 발급). 없는 쪽은 건너뜁니다.
 한투는 KIS_APP_KEY, KIS_APP_SECRET 이 필요합니다 (한투 계좌 + KIS Developers 신청). 없으면 건너뜁니다.
+KRX 는 KRX_API_KEY 가 필요합니다 (KRX Open API 에서 지수 항목 이용 신청). 없으면 건너뜁니다. 하루치 값은 다음 날 나옵니다.
 Yahoo 는 키가 필요 없고, DB 에 이미 있는 yf: 시리즈(정헌 님 yfinance 자료)를 yfinance 가 쓰는 주소로 직접 받습니다.
 받을 항목과 통계 코드는 드라이브의 기존 원본 파일(meta)을 그대로 따릅니다. 여러 번 실행해도 안전합니다 (같은 날짜는 덮어씀).
 """
@@ -20,7 +22,7 @@ import psycopg
 
 from app.config import DATA_DIR, DATABASE_URL, require
 from app.ingest.news import KST
-from app.ingest.structured import RAW, load, parse_file
+from app.ingest.structured import RAW, load, parse_file, parse_krx_idx
 from app.ingest.us_market import parse_yf
 
 OVERLAP = timedelta(days=10)  # 지난번 끝 날짜보다 조금 앞부터 받아 늦게 고쳐진 값도 덮어씀
@@ -170,6 +172,36 @@ def refresh_kis(app: str, secret: str, today: date) -> tuple[dict, dict]:
     return series, obs
 
 
+KRX = "https://data-dbg.krx.co.kr/svc/apis/idx"
+KRX_FOLDER = "KRX Data(Open API 매일)/krx/_cache"  # structured.collect_krx 가 읽는 모양 그대로
+KRX_PATHS = {"kospi_idx": "kospi_dd_trd", "kosdaq_idx": "kosdaq_dd_trd"}
+
+
+def refresh_krx(key: str, today: date) -> tuple[dict, dict]:
+    """최근 2주 평일의 코스피·코스닥 지수와 업종 지수를 받아 원본 파일로 남기고, 시리즈·관측값을 돌려줍니다."""
+    series, obs = {}, {}
+    for name, path in KRX_PATHS.items():
+        folder = DATA_DIR / KRX_FOLDER / name
+        folder.mkdir(parents=True, exist_ok=True)
+        for d in (today - timedelta(n) for n in range(14)):
+            if d.weekday() >= 5:
+                continue
+            try:
+                r = httpx.get(f"{KRX}/{path}", params={"basDd": f"{d:%Y%m%d}"}, headers={"AUTH_KEY": key}, timeout=30)
+                r.raise_for_status()
+                rows = r.json()["OutBlock_1"]
+            except (httpx.HTTPError, KeyError, ValueError) as e:
+                print(f"KRX {name} {d} 실패 ({type(e).__name__}), 건너뜀")
+                continue
+            if not rows:  # 휴장일이거나 아직 안 나온 날
+                continue
+            (folder / f"{d:%Y%m%d}.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+            for s, row in parse_krx_idx(rows):
+                series[s["series_key"]] = s
+                obs[(row[0], row[1])] = row
+    return series, obs
+
+
 def refresh(src: str, key: str, today: date) -> tuple[dict, dict]:
     """src 폴더의 항목마다 새 값을 받아 원본 파일로 저장하고, 시리즈·관측값을 돌려줍니다."""
     series, obs = {}, {}
@@ -208,6 +240,12 @@ def main() -> None:
         print(f"한투 완료: 값 {len(obs)}개")
     else:
         print("KIS_APP_KEY / KIS_APP_SECRET 이 backend/.env 에 없어 외국인·기관 매매는 건너뜁니다.")
+    if key := os.getenv("KRX_API_KEY"):
+        series, obs = refresh_krx(key, today)
+        load(series, obs)
+        print(f"KRX 완료: 시리즈 {len(series)}개, 값 {len(obs)}개 (마지막 날짜 {max((r[1] for r in obs.values()), default='-')})")
+    else:
+        print("KRX_API_KEY 가 backend/.env 에 없어 KRX 지수는 건너뜁니다.")
     series, obs = refresh_yahoo()
     load(series, obs)
     print(f"yahoo 완료: 시리즈 {len(series)}개, 값 {len(obs)}개 (마지막 날짜 {max((r[1] for r in obs.values()), default='-')})")

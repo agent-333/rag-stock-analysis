@@ -69,3 +69,24 @@ def test_토스_추가분은_exported_at_당일을_버림(tmp_path):
     (d / "investor_1d_KOSPI.json").write_text(json.dumps(
         {"exported_at": "2026-12-21T21:00:00+09:00", "data": [row("2026-12-18"), row("2026-12-21")]}))
     assert [r[1].isoformat() for _, r in collect_toss_since(tmp_path)] == ["2026-12-18"]
+
+
+def test_refresh_krx_saves_where_collect_krx_reads(monkeypatch, tmp_path) -> None:
+    """매일 받은 KRX 파일을 전체 적재 코드도 그대로 읽는지. 휴장일(빈 응답)과 실패한 날은 건너뜀."""
+    import httpx
+
+    from app.ingest import refresh_index as ri
+    from app.ingest.structured import collect_krx
+
+    def fake_get(url, params, **_):
+        day = params["basDd"]
+        rows = [] if day == "20261221" else [
+            {"BAS_DD": day, "IDX_CLSS": "KOSPI", "IDX_NM": "코스피", "CLSPRC_IDX": "5,150.48"}]
+        return httpx.Response(500 if day == "20261218" else 200, json={"OutBlock_1": rows}, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(ri, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(ri.httpx, "get", fake_get)
+    _, obs = ri.refresh_krx("k", date(2026, 12, 22))
+    days = {d for _, d in obs}
+    assert date(2026, 12, 22) in days and not days & {date(2026, 12, 18), date(2026, 12, 19), date(2026, 12, 21)}
+    assert {r[:3] for _, r in collect_krx(tmp_path)} == {r[:3] for r in obs.values()}
