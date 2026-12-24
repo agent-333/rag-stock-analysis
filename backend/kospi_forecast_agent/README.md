@@ -9,14 +9,15 @@ KOSPI 지수의 1~25거래일 뒤 값을 분위수(q05·q10·q50·q90·q95)로 �
 cd backend
 python -m venv .venv
 .venv\Scripts\activate            # macOS·리눅스: source .venv/bin/activate
-pip install -r requirements.txt   # 만든 환경: Python 3.14
+pip install -r requirements.txt   # 만든 환경: Python 3.14 (GitHub 자동 시험은 3.12)
+pip install -r kospi_forecast_agent/requirements-extra.txt   # (선택) Chronos·TimesFM
 ```
 
 - 필요한 라이브러리는 `backend/requirements.txt` 에 모두 있습니다.
-  `chronos-forecasting`, `timesfm` 은 시계열 파운데이션 모델용이라, 없으면 그 모델만 건너뜁니다.
+  `chronos-forecasting`, `timesfm` 은 무거워서 `kospi_forecast_agent/requirements-extra.txt` 에 따로 두었고, 없으면 그 모델만 건너뜁니다.
 - `backend/.env` 를 만들고 키를 적습니다 (이름은 `backend/.env.example` 참고, **이 파일은 올리지 않습니다**).
-  - `KRX_AUTH_KEY` (한국거래소 Open API), `DART_API_KEY` (OpenDART)
-  - `DATA_DIR` (선택): 자료 폴더. 비워 두면 `다운로드/rag-stock-data` 를 씁니다.
+  - `KRX_API_KEY` (한국거래소 Open API, 예전 이름 `KRX_AUTH_KEY` 도 됨), `DART_API_KEY` (OpenDART)
+  - `DATA_DIR`: 팀 공유 드라이브 폴더. 비워 두면 `다운로드/rag-stock-data` 를 씁니다.
 - 자료·결과 파일은 깃허브에 없고 **드라이브**에 있습니다. 드라이브의 `rag-stock-data` 폴더를 `DATA_DIR` 위치에 두면
   2단계부터 바로 실행할 수 있습니다.
 

@@ -4,7 +4,7 @@
     python krx_collect.py --start 20260101 --end 20260630 --datasets krx_idx,kospi_idx,kospi_stk
     python krx_collect.py --end 20260630 --datasets kospi_info,kosdaq_info
 
-- 인증키는 backend/.env 의 KRX_AUTH_KEY 에서 읽습니다.
+- 인증키는 backend/.env 의 KRX_API_KEY (팀 공통 이름) 에서 읽습니다. 예전 이름 KRX_AUTH_KEY 도 받습니다.
 - 데이터 폴더는 data_paths.py 가 정합니다 (기본: 사용자 홈의 rag-stock-data, OneDrive 밖).
 - 하루치 원본 JSON은 <데이터 폴더>/raw/krx/_cache/ 에 저장해 두고, 다시 실행하면 받은 날짜는 건너뜁니다.
 - 결과 CSV는 <데이터 폴더>/raw/krx/ 에 저장됩니다. 값은 KRX가 준 문자열 그대로 둡니다(가공 없음).
@@ -184,9 +184,9 @@ def main() -> int:
         parser.error("--start 가 --end 보다 늦습니다.")
 
     load_dotenv(BACKEND_DIR / ".env")
-    auth_key = (os.getenv("KRX_AUTH_KEY") or "").strip()
+    auth_key = (os.getenv("KRX_API_KEY") or os.getenv("KRX_AUTH_KEY") or "").strip()
     if not auth_key:
-        print("KRX_AUTH_KEY 가 backend/.env 에 없습니다. 키를 입력한 뒤 다시 실행하세요.")
+        print("KRX_API_KEY 가 backend/.env 에 없습니다. 키를 입력한 뒤 다시 실행하세요.")
         return 1
 
     session = requests.Session()
