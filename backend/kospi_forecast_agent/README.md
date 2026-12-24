@@ -33,13 +33,15 @@ pip install -r kospi_forecast_agent/requirements-extra.txt   # (선택) Chronos�
 | | 정보데이터시스템 JSON, 4팀 미국 자료는 드라이브에서 복사 | `raw/krx_web/`, `raw/4팀_미국데이터*/` |
 | 2 하루 단위 표 | `python eda_krx7.py` | `processed/kospi_daily_2016_2026.csv` |
 | | `python us_market.py` | `processed/nasdaq_daily_2016_2026.csv` |
+| | `python analysis/panel.py` | `processed/` 의 정제 패널 (`stock_daily.parquet` 등) |
 | 3 입력 변수 | `python index_correlation.py` → `python index_prediction_inputs.py` → `python index_long_inputs.py` | `processed/index_corr/` |
 | | `python sector_daily.py` → `python eda_deep_data.py` → `python eda_deep.py` | `processed/eda_deep/candidates_daily.csv` |
 | 4 예측 실험 | `cd kospi_forecast_agent` 후 `python h25_config.py` | `configs/experiment_h25_*.yaml`, `configs/h25_feature_sets.json` |
 | | `python h25_run.py valid` → `python h25_run.py select` → `python h25_run.py test` | `kospi_forecast_agent/outputs_h25_test/full/predictions.parquet` |
 | 5 결과 CSV | `python export_forecast.py` | `예측/kospi_forecast.csv` |
 
-- 4단계 `valid` 는 모든 후보 모델을 돌려서 오래 걸립니다 (`--jobs` 로 동시에 돌릴 수를 정합니다). 빠르게 확인만 하려면 `--mode smoke`.
+- 4단계 `valid` 는 LightGBM 과 견줄 후보 모델(기준선 포함)을 모두 돌려서 오래 걸립니다 (`--jobs` 로 동시에 돌릴 수를 정합니다). 빠르게 확인만 하려면 `--mode smoke`.
+- CSV 에 쓰는 LightGBM (규제 강화) · 입력 기간 120일 · 입력 조합 `stable` 은 `select` 가 고른 설정입니다 (`outputs_h25/selected.json`).
 - 모든 입력은 기준일 장 마감까지 알 수 있는 값만 씁니다. 미국 자료는 '기준일보다 앞선 미국 날짜'의 값만 붙입니다.
 
 ## 3. 결과 CSV (리포트팀 약속 양식)
@@ -65,11 +67,9 @@ pip install -r kospi_forecast_agent/requirements-extra.txt   # (선택) Chronos�
 그래서 저장해 두는 학습된 모델 파일이 따로 없습니다. 같은 결과는 `configs/` 의 설정과 2단계 실행 순서로 다시 만들 수 있고,
 실행 결과(`outputs_*` 폴더)는 용량이 커서(약 1.5GB) 깃허브 대신 드라이브에 올립니다.
 
-## 5. 그 밖의 파일
+## 5. 폴더 안내
 
-- `main.py`: 처음 만든 D+1~D+7 예측 실험 (`python main.py --mode full`)
-- `h25_cv.py`, `h25_cvm.py`, `h25_tune.py`, `h25_mape.py`, `uncertainty_lab.py`: 설정 고르기·예측 구간 비교 같은 추가 실험
-- `unstruct_*.py`, `u26_rerun.py`: 비정형 피처(리포트·공시) 시험
-- `make_page.py`, `h25_page.py`, `uncertainty_page.py`: 결과 페이지 (조립은 `backend/build_site.py`)
 - `src/`: 자료 읽기(`data`), 변수(`features`), 모델(`models`), 평가(`evaluation`), 실행 흐름(`graph`)
-- `tests/`: `python -m pytest tests`
+  - LightGBM 은 `src/models/baselines.py` 에 있습니다. 모델 목록(`registry.py`)이 다른 비교 모델 파일도 함께 불러오므로 같이 둡니다.
+- `tests/`: 미래 정보가 섞이지 않는지 등을 확인하는 시험 (`python -m pytest tests`)
+- 변동성(`garch_vol`)·국면 확률(`p_high`)은 `backend/analysis/features.py`, `relations.py` 가 계산합니다.

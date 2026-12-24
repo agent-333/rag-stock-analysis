@@ -14,7 +14,7 @@ pyarrow>=17
 # 자료 수집 (krx_collect.py, dart_*.py, macro_collect.py)
 requests
 pandas
-# 분석·예측 (eda_*.py, index_*.py, analysis/, forecast_model.py)
+# 전처리·분석 (eda_*.py, index_*.py, analysis/)
 numpy
 scipy
 matplotlib
