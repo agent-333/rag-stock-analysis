@@ -1,0 +1,38 @@
+{
+  "mean": "zero",
+  "dist": "ewma",
+  "mean_candidates_passed": [],
+  "dist_scores": [
+    {
+      "dist": "boot",
+      "gap": 0.3033,
+      "pinball": 0.024
+    },
+    {
+      "dist": "const",
+      "gap": 0.145,
+      "pinball": 0.0179
+    },
+    {
+      "dist": "ewma",
+      "gap": 0.1144,
+      "pinball": 0.018
+    },
+    {
+      "dist": "fhs",
+      "gap": 0.1653,
+      "pinball": 0.0192
+    },
+    {
+      "dist": "garch",
+      "gap": 0.0984,
+      "pinball": 0.018
+    }
+  ],
+  "rule": "평균: zero 기본, 5·20일 모두 skill>0 이고 DM p<0.10 인 모델만 채택 / 분포: 적중률이 0.80 에 가장 가까운 것",
+  "refit_every": 1,
+  "train_start": "2026-01-05",
+  "train_end": "2026-06-30",
+  "n_train": 119,
+  "first_origin": "2026-04-02"
+}

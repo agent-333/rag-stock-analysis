@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>코스피와 상관이 높은 변수 찾기</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#1a1a1a;--sub:#5f5f5f;--grid:#e7e7e7;--axis:#b5b5b5;--band:rgba(0,0,0,.04);--a:#257de0;--b:#f47230;--c:#00b894;--neg:#ec4647;--gray:#878787}
+@media(prefers-color-scheme:dark){:root{--bg:#191919;--ink:#efefef;--sub:#a8a8a8;--grid:#303030;--axis:#555;--band:rgba(255,255,255,.06);--a:#338ced;--b:#e76624;--c:#00a888;--neg:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+main{max-width:820px;margin:0 auto;padding:40px 20px 64px}
+h1{font-size:28px;line-height:1.35;margin:0 0 8px}h2{font-size:20px;margin:48px 0 4px}p{margin:8px 0}
+.sub,.legend,figcaption,summary{color:var(--sub);font-size:14px}
+figure{margin:16px 0 0;overflow-x:auto}svg.chart{display:block;width:100%;min-width:560px;height:auto}
+svg text{font-size:13px;fill:var(--ink);font-family:inherit}svg .m{fill:var(--sub)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:12px}.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:11px;height:11px;border-radius:2px}
+.hit{fill:transparent}.hit:hover,.hit:focus{fill:var(--band);outline:none}
+details{margin-top:8px}table{border-collapse:collapse;font-size:14px;margin-top:8px}td,th{padding:4px 14px 4px 0;border-bottom:1px solid var(--grid);text-align:left;font-variant-numeric:tabular-nums}
+#tip{position:fixed;pointer-events:none;display:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.5;padding:6px 10px;border-radius:6px;white-space:pre;z-index:9}
+li{margin:6px 0}
+</style></head><body><main>
+<h1>코스피와 상관이 높은 변수 찾기</h1>
+<p class="sub">자료 기간 2016-01-04 ~ 2026-12-11 (미국 자료는 2026-12-09까지) · 하루 수익률 기준</p>
+<p>같은 날 값 중에서는 코스닥 수익률(0.77)이, 장 시작 전에 아는 값 중에서는 새로 만든 EWY 프리미엄(0.54)이 코스피와 가장 강하게 함께 움직였습니다. 여러 변수를 조합하면 같은 날 상관은 2025년 이후 기준 0.86까지 올라갑니다.</p>
+<p class="sub">상관은 -1~1 사이 값입니다. 0에서 멀수록 강하게 함께 움직이고, 마이너스면 반대로 움직입니다. EWY 프리미엄은 간밤 뉴욕에서 거래된 한국 ETF(EWY)가 전날 코스피의 달러 환산 가격보다 얼마나 비싼지를, 최근 20일 평균과의 차이로 나타낸 값입니다.</p>
+
+<h2>1. 단일 변수와 코스피 수익률의 상관</h2>
+<p class="sub">전체 기간. PBR, 오른 종목 비율처럼 코스피 주가로 계산한 값은 상관이 높을 수밖에 없어 뺐습니다.</p>
+<div class="legend"><span><i style="background:var(--a)"></i>같은 날 값 (설명용)</span><span><i style="background:var(--b)"></i>장 시작 전에 아는 값</span></div>
+<figure id="f1"></figure>
+
+<h2>2. 단일 변수와 조합 변수 비교</h2>
+<p class="sub">변수를 고르고 가중치를 정할 때 쓰지 않은 2025년 이후의 상관입니다.</p>
+<div class="legend"><span><i style="background:var(--gray)"></i>단일 변수 최고</span><span><i style="background:var(--a)"></i>조합 변수</span></div>
+<figure id="f2"></figure>
+<p>조합 효과는 코스피 시가 등락에서 가장 컸습니다. 장 전에 코스피 하루 수익률을 맞출 때는 조합(0.57)보다 EWY 프리미엄 하나(0.60)가 낫습니다.</p>
+
+<h2>3. 해마다 안정적인가</h2>
+<p class="sub">가중치는 2016~2022년, 변수 개수는 2023~2024년으로 정했습니다. 칠한 부분(2025~2026년)이 실제 평가 기간입니다.</p>
+<div class="legend" id="lg3"></div>
+<figure id="f3"></figure>
+
+<h2>4. EWY 프리미엄에 따른 그날 코스피 수익률</h2>
+<p class="sub">2025년 이후 473일을 프리미엄이 낮은 날부터 10묶음(묶음당 47~48일)으로 나눈 평균입니다.</p>
+<figure id="f4"></figure>
+<p>가장 낮은 묶음은 평균 -3.3%, 가장 높은 묶음은 +3.6%였습니다. 가운데 묶음들은 차이가 작습니다.</p>
+
+<h2>읽을 때 주의할 점</h2>
+<ul>
+<li>같은 날 변수는 그날 움직임을 설명하는 값이라 예측에 쓸 수 없습니다.</li>
+<li>장 전 변수의 정보는 주로 시가에 반영됩니다. 시가에서 종가까지의 움직임과는 조합해도 상관이 0.13입니다. 4번의 수익률도 전날 종가 기준이라, 장이 열린 뒤 사서 얻을 수 있는 수익이 아닙니다.</li>
+<li>2026년은 변동이 유난히 컸습니다. 5% 넘게 움직인 55일 중 45일이 2026년입니다. 이런 날을 빼면 EWY 프리미엄의 2025년 이후 상관은 0.63에서 0.51로 내려갑니다. (2번 차트의 0.60은 지나치게 큰 값을 잘라 내고 계산한 값이라 0.63과 조금 다릅니다.)</li>
+<li>지수 수준끼리 비교하면 상관이 부풀려집니다. 금은 수준으로 0.83이지만 하루 변화로는 0.15입니다.</li>
+</ul>
+<p class="sub">계산 코드: backend/index_correlation.py · 결과 자료: rag-stock-data/processed/index_corr</p>
+</main><div id="tip" role="status"></div>
+<script>
+const $=id=>document.getElementById(id),tip=$('tip');
+const T=(x,y,s,a='start',c='')=>`<text x="${x}" y="${y}" text-anchor="${a}" class="${c}">${s}</text>`;
+const Ln=(x1,y1,x2,y2,c='grid')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--${c})"/>`;
+const hit=(x,y,w,h,t)=>`<rect class="hit" tabindex="0" x="${x}" y="${y}" width="${w}" height="${h}" data-t="${t}" aria-label="${t}"/>`;
+// 기준선 쪽은 직각, 값 쪽 끝만 둥근 막대
+function vb(x,w,y0,y1,c){const r=4,s=y1<y0?1:-1;return `<path fill="${c}" d="M${x} ${y0}V${y1+s*r}Q${x} ${y1} ${x+r} ${y1}H${x+w-r}Q${x+w} ${y1} ${x+w} ${y1+s*r}V${y0}Z"/>`}
+function hb(y,h,x0,x1,c){const r=4,s=x1>x0?1:-1;return `<path fill="${c}" d="M${x0} ${y}H${x1-s*r}Q${x1} ${y} ${x1} ${y+r}V${y+h-r}Q${x1} ${y+h} ${x1-s*r} ${y+h}H${x0}Z"/>`}
+function put(id,h,label,body,head,rows){$(id).innerHTML=`<svg class="chart" viewBox="0 0 780 ${h}" role="group" aria-label="${label}">${body}</svg><details><summary>표로 보기</summary><table><tr>${head.map(v=>`<th>${v}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</table></details>`}
+const pc=(v,d=1)=>(v>0?'+':'')+v.toFixed(d)+'%';
+{const D=[['코스닥 수익률',.767,0],['대만 가권',.654,0],['개인 순매수 비율',-.627,0],['일본 닛케이',.614,0],['외국인 순매수 비율',.480,0],['원/달러',-.429,0],['홍콩 항셍',.411,0],['EWY 프리미엄 (조합)',.539,1],['미국 반도체지수',.383,1],['EWY 수익률',.354,1],['나스닥',.333,1],['S&amp;P 500',.317,1],['VIX 변화',-.299,1]];
+const X=v=>465+v*290;let b='';[-1,-.5,0,.5,1].forEach(v=>{b+=Ln(X(v),8,X(v),432,v?'grid':'axis')+T(X(v),452,v.toFixed(1),'middle','m')});
+D.forEach((d,i)=>{const y=14+i*32;b+=T(165,y+14,d[0],'end')+hb(y,20,X(0),X(d[1]),d[2]?'var(--b)':'var(--a)')+T(X(d[1])+(d[1]<0?-6:6),y+15,d[1].toFixed(2),d[1]<0?'end':'start')+hit(0,y-6,780,32,`${d[0]}\n${d[2]?'장 시작 전':'같은 날'} · 상관 ${d[1].toFixed(2)}`)});
+put('f1',460,'단일 변수 상관',b,['변수','아는 시점','상관'],D.map(d=>[d[0],d[2]?'장 시작 전':'같은 날',d[1].toFixed(2)]))}
+{const D=[['코스피 수익률','같은 날',.757,.864,'코스닥 수익률','코스닥·개인 수급·대만 등 7개'],['코스닥 수익률','같은 날',.591,.737,'대만 가권','대만·코스닥 수급·닛케이 등 6개'],['코스피 시가 등락','장 시작 전',.520,.747,'S&amp;P 500','S&amp;P 500 + EWY 프리미엄'],['코스피 수익률','장 시작 전',.596,.569,'EWY 프리미엄','EWY 프리미엄·러셀 2000 등 7개']];
+const Y=v=>250-v*230;let b='';[0,.25,.5,.75,1].forEach(v=>{b+=Ln(45,Y(v),780,Y(v),v?'grid':'axis')+T(38,Y(v)+4,v.toFixed(2),'end','m')});
+D.forEach((d,i)=>{const c=137+i*184;[2,3].forEach((k,j)=>{const x=c-25+j*26;b+=vb(x,24,Y(0),Y(d[k]),j?'var(--a)':'var(--gray)')+T(x+12+(j?4:-4),Y(d[k])-7,d[k].toFixed(2),'middle')});b+=T(c,272,d[0],'middle')+T(c,291,'('+d[1]+')','middle','m')+hit(c-90,10,180,285,`${d[0]} (${d[1]})\n단일 ${d[2].toFixed(2)}: ${d[4]}\n조합 ${d[3].toFixed(2)}: ${d[5]}`)});
+put('f2',300,'단일과 조합 비교',b,['목표','단일 변수','상관','조합 변수','상관'],D.map(d=>[d[0]+' ('+d[1]+')',d[4],d[2].toFixed(2),d[5],d[3].toFixed(2)]))}
+{const S=[['같은 날 조합 → 코스피 수익률',[.90,.74,.90,.91,.94,.89,.94,.91,.92,.90,.87],'a',''],['S&amp;P 500 + EWY 프리미엄 → 시가 등락',[.77,.62,.81,.78,.76,.61,.85,.81,.76,.76,.76],'b','12 4'],['EWY 프리미엄 → 코스피 수익률',[.41,.35,.44,.44,.41,.38,.55,.52,.45,.54,.64],'c','2 4']];
+$('lg3').innerHTML=S.map(s=>`<span><svg width="26" height="4" aria-hidden="true"><line x2="26" y1="2" y2="2" stroke="var(--${s[2]})" stroke-width="2" stroke-dasharray="${s[3]}"/></svg>${s[0]}</span>`).join('');
+const X=i=>75+i*65,Y=v=>285-v*265;let b=`<rect x="${X(8.5)}" y="20" width="${X(10)-X(8.5)+28}" height="265" fill="var(--band)"/>`+T(X(8.5)+8,274,'평가 기간','start','m');
+[0,.25,.5,.75,1].forEach(v=>{b+=Ln(45,Y(v),753,Y(v),v?'grid':'axis')+T(38,Y(v)+4,v.toFixed(2),'end','m')});
+S.forEach(s=>{b+=`<polyline fill="none" stroke="var(--${s[2]})" stroke-width="2" stroke-linejoin="round" stroke-dasharray="${s[3]}" points="${s[1].map((v,i)=>X(i)+','+Y(v)).join(' ')}"/>`+s[1].map((v,i)=>`<circle cx="${X(i)}" cy="${Y(v)}" r="4.5" fill="var(--${s[2]})" stroke="var(--bg)" stroke-width="2"/>`).join('')+T(X(10)+9,Y(s[1][10])+4,s[1][10].toFixed(2))});
+for(let i=0;i<11;i++)b+=T(X(i),306,2016+i,'middle','m')+hit(X(i)-32,20,64,290,`${2016+i}년\n`+S.map(s=>`${s[0]}: ${s[1][i].toFixed(2)}`).join('\n'));
+put('f3',315,'연도별 상관',b,['연도','같은 날 조합','시가 등락 조합','EWY 프리미엄'],[...Array(11)].map((_,i)=>[2016+i,...S.map(s=>s[1][i].toFixed(2))]))}
+{const P=[-4.04,-1.56,-.67,-.17,.27,.74,1.19,1.64,2.31,4.99],V=[-3.29,-.90,-.31,-.13,.35,.26,.58,.50,1.01,3.62],U=[19,34,51,53,73,57,70,66,81,100],N=[48,47,47,47,48,47,47,47,47,48];
+const Y=v=>155-v*31;let b='';[-4,-2,0,2,4].forEach(v=>{b+=Ln(45,Y(v),780,Y(v),v?'grid':'axis')+T(38,Y(v)+4,v+'%','end','m')});
+V.forEach((v,i)=>{const c=82+i*73;b+=(Math.abs(Y(v)-Y(0))>6?vb(c-12,24,Y(0),Y(v),v<0?'var(--neg)':'var(--a)'):`<rect x="${c-12}" y="${Math.min(Y(0),Y(v))}" width="24" height="${Math.abs(Y(v)-Y(0))}" fill="var(--neg)"/>`)+T(c,v<0?Y(v)+17:Y(v)-7,pc(v),'middle')+T(c,308,pc(P[i]),'middle','m')+hit(c-36,20,72,295,`평균 프리미엄 ${pc(P[i],2)}\n코스피 평균 ${pc(v,2)}\n오른 날 ${U[i]}% (${N[i]}일 중)`)});
+b+=T(412,332,'장 시작 전 EWY 프리미엄 (묶음 평균)','middle','m');
+put('f4',340,'EWY 프리미엄 묶음별 코스피 평균 수익률',b,['평균 프리미엄','코스피 평균 수익률','오른 날 비율','일수'],V.map((v,i)=>[pc(P[i],2),pc(v,2),U[i]+'%',N[i]]))}
+function show(t,x,y){tip.textContent=t;tip.style.display='block';tip.style.left=Math.max(8,Math.min(x+14,innerWidth-tip.offsetWidth-8))+'px';tip.style.top=Math.max(8,Math.min(y+14,innerHeight-tip.offsetHeight-8))+'px'}
+document.querySelectorAll('.hit').forEach(e=>{e.onpointermove=v=>show(e.dataset.t,v.clientX,v.clientY);e.onfocus=()=>{const r=e.getBoundingClientRect();show(e.dataset.t,r.left,r.top)};e.onpointerleave=e.onblur=()=>tip.style.display='none'});
+</script></body></html>
