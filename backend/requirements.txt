@@ -1,0 +1,23 @@
+requests
+pandas
+python-dotenv
+# 분석·예측 (eda_2026h1.py, forecast_model.py, forecast_plots.py)
+numpy
+scipy
+matplotlib
+statsmodels
+scikit-learn
+arch
+lightgbm
+# 2차 가공·관계 분석 (analysis/)
+pyarrow
+networkx
+# KOSPI 다중 기간 예측 실험 (kospi_forecast_agent/)
+langgraph
+langgraph-checkpoint-sqlite
+pyyaml
+pytest
+torch
+# 시계열 파운데이션 모델 (없으면 해당 모델만 건너뜀)
+chronos-forecasting>=3.0
+timesfm[torch]>=3.0
