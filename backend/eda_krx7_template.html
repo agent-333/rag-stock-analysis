@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><!--TITLE--></title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;600;700&family=Noto+Sans+KR:wght@400;600&display=swap">
+<style>
+/* 값은 레포의 DESIGN.md 토큰을 그대로 옮긴 것입니다. */
+:root {
+  --primary: #0066cc; --primary-focus: #0071e3; --primary-on-dark: #2997ff;
+  --canvas: #ffffff; --canvas-parchment: #f5f5f7; --surface-pearl: #fafafc;
+  --surface-tile-1: #272729; --surface-tile-2: #2a2a2c; --surface-tile-3: #252527; --surface-black: #000000;
+  --ink: #1d1d1f; --body-on-dark: #ffffff; --body-muted: #cccccc; --ink-muted-80: #333333; --ink-muted-48: #7a7a7a;
+  --divider-soft: #f0f0f0; --hairline: #e0e0e0;
+  --r-sm: 8px; --r-md: 11px; --r-lg: 18px; --r-pill: 9999px;
+  --sp-xs: 8px; --sp-sm: 12px; --sp-md: 17px; --sp-lg: 24px; --sp-xl: 32px; --sp-xxl: 48px; --sp-section: 80px;
+  --font-display: "Google Sans", "Google Sans Flex", "Noto Sans KR", system-ui, sans-serif;
+  --font-text: "Google Sans", "Google Sans Flex", "Noto Sans KR", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font-family: var(--font-text); font-size: 17px; font-weight: 400; line-height: 1.47; letter-spacing: -0.374px;
+  color: var(--ink); background: var(--canvas); word-break: keep-all; -webkit-font-smoothing: antialiased; }
+a { color: var(--primary); text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--primary-focus); outline-offset: 2px; }
+
+/* global-nav */
+.global-nav { position: sticky; top: 0; z-index: 20; height: 44px; background: var(--surface-black); color: var(--body-on-dark);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 var(--sp-lg);
+  font-size: 12px; line-height: 1; letter-spacing: -0.12px; }
+.global-nav a { color: var(--body-on-dark); }
+.global-nav .links { display: flex; gap: 20px; }
+
+/* sub-nav-frosted */
+.sub-nav { position: sticky; top: 44px; z-index: 19; height: 52px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--sp-lg); background: rgba(245, 245, 247, 0.8); -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid rgba(0, 0, 0, 0.08); }
+.sub-nav .name { font-family: var(--font-display); font-size: 21px; font-weight: 600; line-height: 1.19; letter-spacing: 0.231px; }
+.sub-nav .links { display: flex; align-items: center; gap: 20px; font-size: 14px; letter-spacing: -0.224px; }
+.sub-nav .links a.plain { color: var(--ink); }
+
+/* buttons */
+.btn-primary, .btn-secondary { display: inline-block; border-radius: var(--r-pill); padding: 11px 22px; font-size: 17px; line-height: 1.24;
+  transition: transform 0.1s; }
+.btn-primary { background: var(--primary); color: #ffffff; border: 1px solid var(--primary); }
+.btn-secondary { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
+.btn-primary:active, .btn-secondary:active { transform: scale(0.95); }
+.btn-primary:focus-visible, .btn-secondary:focus-visible { outline: 2px solid var(--primary-focus); outline-offset: 2px; }
+.sub-nav .btn-primary { padding: 6px 15px; font-size: 14px; }
+
+/* tiles */
+.tile { padding: var(--sp-section) var(--sp-lg); scroll-margin-top: 96px;
+  --c-accent: var(--primary); --c-ink: var(--ink); --c-muted: var(--ink-muted-48); --c-grid: rgba(0, 0, 0, 0.08);
+  --c-axis: var(--ink-muted-80); --card: var(--canvas); --card-border: var(--hairline); --text-2: var(--ink-muted-80);
+  --tip-bg: var(--ink); --tip-fg: #ffffff; }
+.tile.light { background: var(--canvas); color: var(--ink); }
+.tile.parchment { background: var(--canvas-parchment); color: var(--ink); }
+.tile.dark { background: var(--surface-tile-1); color: var(--body-on-dark);
+  --c-accent: var(--primary-on-dark); --c-ink: #ffffff; --c-muted: var(--ink-muted-48); --c-grid: rgba(255, 255, 255, 0.12);
+  --c-axis: var(--body-muted); --card: var(--surface-tile-2); --card-border: transparent; --text-2: var(--body-muted);
+  --tip-bg: #ffffff; --tip-fg: var(--ink); }
+.tile.dark a { color: var(--primary-on-dark); }
+.inner { max-width: 980px; margin: 0 auto; }
+.eyebrow { margin: 0 0 var(--sp-xs); text-align: center; font-size: 14px; font-weight: 600; line-height: 1.29; letter-spacing: -0.224px; color: var(--text-2); }
+h1, h2 { font-family: var(--font-display); font-weight: 600; text-align: center; margin: 0; }
+h1 { font-size: 56px; line-height: 1.07; letter-spacing: -0.28px; }
+h2 { font-size: 40px; line-height: 1.1; letter-spacing: 0; }
+.lead { margin: var(--sp-sm) auto 0; max-width: 760px; text-align: center; font-family: var(--font-display); font-size: 24px; font-weight: 400;
+  line-height: 1.3; letter-spacing: 0.196px; color: var(--text-2); }
+.cta { display: flex; justify-content: center; gap: var(--sp-md); margin: var(--sp-lg) 0 0; flex-wrap: wrap; }
+
+/* stat cards */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-top: var(--sp-xxl); }
+.stat, .fig, .card { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--r-lg); padding: var(--sp-lg); }
+.stat-num { font-family: var(--font-display); font-size: 24px; font-weight: 600; line-height: 1.19; letter-spacing: -0.2px;
+  font-variant-numeric: tabular-nums; }
+.stat-label { margin-top: var(--sp-xs); font-size: 14px; line-height: 1.43; letter-spacing: -0.224px; color: var(--text-2); }
+
+.stat { min-width: 0; }
+code { overflow-wrap: anywhere; }
+footer li, .findings li { overflow-wrap: anywhere; }
+.stat-num { overflow-wrap: anywhere; }
+.stat-num.long { font-size: 18px; line-height: 1.3; letter-spacing: -0.2px; }
+.inner.wide { max-width: 1240px; }
+/* 예측 기간 고르기 */
+.hpick { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin: var(--sp-xl) auto 0; }
+.hpick .lab { font-size: 14px; letter-spacing: -0.224px; color: var(--text-2); margin-right: 4px; }
+.hpick button { font: inherit; font-size: 14px; letter-spacing: -0.224px; min-width: 52px; padding: 7px 12px; border-radius: var(--r-pill);
+  border: 1px solid var(--card-border); background: var(--card); color: var(--c-ink); cursor: pointer; font-variant-numeric: tabular-nums; }
+.hpick button:hover { border-color: var(--c-accent); }
+.hpick button.on { background: var(--c-accent); border-color: var(--c-accent); color: #ffffff; font-weight: 600; }
+.hpick button:focus-visible { outline: 2px solid var(--primary-focus); outline-offset: 2px; }
+/* 모델별 예측 카드. 가장 좋은 모델은 배경을 부드럽게 칠해 눈에 띄게 합니다. */
+.fig.best { background: #eef5fd; border-color: #b9d6f5; box-shadow: 0 10px 34px rgba(0, 102, 204, 0.12); }
+.badge { display: inline-block; vertical-align: middle; margin-left: 8px; padding: 3px 10px; border-radius: var(--r-pill); background: var(--primary);
+  color: #ffffff; font-family: var(--font-text); font-size: 12px; font-weight: 600; line-height: 1.4; letter-spacing: -0.12px; white-space: nowrap; }
+.sub-title { margin: var(--sp-md) 0 4px; font-size: 12px; font-weight: 600; letter-spacing: -0.12px; color: var(--text-2); }
+.sub-title:first-child { margin-top: 0; }
+.band90 { fill: var(--c-accent); opacity: 0.10; } .band80 { fill: var(--c-accent); opacity: 0.16; }
+.ln.thin { stroke-width: 1.5; }
+.mark { stroke: var(--c-axis); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.8; }
+.embedded .global-nav .brand span, .embedded .global-nav .xsite { display: none; }
+.embedded .global-nav.solo { display: none; }           /* 메뉴가 하나뿐인 페이지는 상위 페이지 안에서 검은 띠를 숨깁니다 */
+.embedded .global-nav.solo ~ .view .sub-nav { top: 0; }
+
+/* findings */
+.findings { max-width: 760px; margin: var(--sp-xxl) auto 0; padding-left: 1.2em; }
+.findings li { margin-bottom: var(--sp-sm); }
+.findings li::marker { color: var(--c-accent); }
+
+/* figures */
+.figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-lg); margin-top: var(--sp-xxl); }
+.fig { margin: 0; min-width: 0; }
+.fig.wide { grid-column: 1 / -1; }
+figcaption { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--sp-md); }
+.fig-title { font-family: var(--font-display); font-size: 21px; font-weight: 600; line-height: 1.19; letter-spacing: 0.231px; }
+.fig-note { font-size: 14px; line-height: 1.43; letter-spacing: -0.224px; color: var(--text-2); }
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.legend { display: flex; gap: var(--sp-md); flex-wrap: wrap; margin-bottom: var(--sp-xs); font-size: 14px; letter-spacing: -0.224px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.grid { stroke: var(--c-grid); stroke-width: 1; }
+.ref { stroke: var(--c-axis); stroke-width: 1; stroke-dasharray: 4 4; opacity: 0.7; }
+.ax { fill: var(--c-axis); font-size: 12px; letter-spacing: -0.12px; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.val { fill: var(--c-ink); font-size: 12px; letter-spacing: -0.12px; font-variant-numeric: tabular-nums; }
+.ln { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.accent { stroke: var(--c-accent); } .ink { stroke: var(--c-ink); } .muted { stroke: var(--c-muted); }
+.bg-accent { background: var(--c-accent); } .bg-ink { background: var(--c-ink); } .bg-muted { background: var(--c-muted); }
+.pos { fill: var(--c-accent); } .neg { fill: var(--c-muted); }
+.negr { fill: #d9352b; }  /* 색 지도에서 음(-)의 값을 빨간색으로 (차트 옵션 negRed) */
+.cross { stroke: var(--c-axis); stroke-width: 1; opacity: 0.6; }
+.dot { stroke: var(--card); stroke-width: 2; }
+.dot.accent { fill: var(--c-accent); } .dot.ink { fill: var(--c-ink); } .dot.muted { fill: var(--c-muted); }
+.edge { stroke: var(--c-muted); stroke-linecap: round; }
+.arrow { fill: var(--c-muted); }
+.node { fill: var(--c-accent); stroke: var(--card); stroke-width: 2; }
+.node.minus { fill: var(--c-muted); }
+.nlab { fill: var(--c-ink); font-size: 13px; letter-spacing: -0.12px; }
+.cellv { font-size: 10px; letter-spacing: 0; font-variant-numeric: tabular-nums; pointer-events: none; }
+ol.findings { padding-left: 1.4em; }
+.hit { fill: transparent; }
+.tip { display: none; position: absolute; pointer-events: none; z-index: 5; background: var(--tip-bg); color: var(--tip-fg);
+  border-radius: var(--r-sm); padding: 8px 12px; font-size: 12px; line-height: 1.5; letter-spacing: -0.12px; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.tip b { font-weight: 600; }
+
+/* table */
+.table-card { margin-top: var(--sp-xxl); padding: var(--sp-xs) var(--sp-lg); overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.43; letter-spacing: -0.224px; }
+th { text-align: left; font-weight: 600; color: var(--text-2); padding: var(--sp-sm) var(--sp-xs); border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+td { padding: var(--sp-sm) var(--sp-xs); border-bottom: 1px solid var(--divider-soft); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+.overview-table td:nth-child(3), .overview-table td:nth-child(4) { white-space: nowrap; }
+td.name { font-weight: 600; white-space: nowrap; }
+.schema { grid-column: 1 / -1; margin: 0; padding: var(--sp-lg); }
+.schema .meta { display: flex; flex-wrap: wrap; gap: var(--sp-xs) var(--sp-lg); margin: var(--sp-xs) 0 var(--sp-md); font-size: 14px; letter-spacing: -0.224px; color: var(--text-2); }
+.schema .scroll { overflow-x: auto; }
+.schema td, .schema th { white-space: nowrap; }
+.schema td.mean { white-space: normal; min-width: 180px; }
+.schema code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; letter-spacing: 0; }
+.schema td.ex { font-variant-numeric: tabular-nums; color: var(--ink-muted-80); }
+.schema td.use { color: var(--primary); text-align: center; }
+.table-card.in-figs { grid-column: 1 / -1; margin-top: 0; }
+table { min-width: 640px; }
+td strong { display: block; font-size: 17px; font-weight: 600; line-height: 1.24; letter-spacing: -0.374px; }
+td .file { color: var(--ink-muted-48); font-size: 12px; letter-spacing: -0.12px; }
+td.no { color: var(--ink-muted-48); font-variant-numeric: tabular-nums; }
+.r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* 예상 서비스 화면(시안) */
+.mock { border: 1px solid var(--hairline); border-radius: var(--r-lg); overflow: hidden; background: var(--canvas-parchment); margin-top: var(--sp-xxl); }
+.mock-bar { display: flex; align-items: center; gap: 6px; padding: 10px 16px; background: var(--canvas); border-bottom: 1px solid var(--hairline); font-size: 12px; letter-spacing: -0.12px; color: var(--ink-muted-48); }
+.mock-bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--hairline); }
+.mock-bar span { margin-left: 12px; background: var(--canvas-parchment); border-radius: var(--r-pill); padding: 4px 14px; }
+.mock-nav { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 var(--sp-lg); background: var(--surface-black); color: #ffffff; font-size: 12px; letter-spacing: -0.12px; }
+.mock-nav .tabs { display: flex; gap: 20px; color: var(--body-muted); }
+.mock-nav .tabs .on { color: #ffffff; font-weight: 600; }
+.mock-body { padding: var(--sp-lg); }
+.mock-body h3 { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 1.14; text-align: left; }
+.mock-body .sub { margin: 4px 0 var(--sp-lg); font-size: 14px; letter-spacing: -0.224px; color: var(--ink-muted-80); }
+.mock-body .stats { margin-top: 0; }
+.mock-body .figs { margin-top: var(--sp-lg); }
+.mock-body .note { margin: var(--sp-md) 0 0; font-size: 12px; letter-spacing: -0.12px; color: var(--ink-muted-48); }
+@media (max-width: 640px) { .mock-body { padding: var(--sp-md); } .mock-body h3 { font-size: 21px; } }
+/* 한 홈페이지 안의 메뉴 전환 */
+.view { display: none; }
+.view.active { display: block; }
+.global-nav a[data-view] { color: var(--body-muted); }
+.global-nav a[data-view].on { color: #ffffff; font-weight: 600; }
+.global-nav .brand { color: #ffffff; font-weight: 600; }
+@media (max-width: 833px) { .global-nav .links.menu { display: flex; gap: 12px; } .global-nav .brand span { display: none; } }
+/* footer */
+footer { background: var(--canvas-parchment); color: var(--ink-muted-80); padding: 64px var(--sp-lg); }
+footer .inner { font-size: 14px; line-height: 1.43; letter-spacing: -0.224px; }
+footer h3 { margin: 0 0 var(--sp-xs); font-size: 14px; font-weight: 600; line-height: 1.29; }
+footer ul { margin: 0 0 var(--sp-lg); padding-left: 1.2em; }
+footer .legal { margin: 0; padding-top: var(--sp-md); border-top: 1px solid var(--hairline); font-size: 12px; letter-spacing: -0.12px; color: var(--ink-muted-48); }
+
+@media (max-width: 1068px) { h1 { font-size: 40px; } }
+@media (max-width: 833px) {
+  .sub-nav .links a.plain, .global-nav .links { display: none; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .figs { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .tile { padding: var(--sp-xxl) var(--sp-md); }
+  h1, h2 { font-size: 34px; } .lead { font-size: 21px; }
+  .stat, .fig, .card { padding: var(--sp-md); }
+}
+@media (max-width: 419px) { h1, h2 { font-size: 28px; } .stats { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<nav class="global-nav" aria-label="전체 메뉴">
+  <span>RAG Stock Analysis · AI 에이전트 333 부트캠프 1기 4조</span>
+  <span class="links"><a href="../eda/krx_eda.html">1 데이터·EDA</a><a href="../analysis/krx_analysis.html">2 가공·관계 분석</a><a href="../experiment/kospi_forecast.html">3 예측 모델</a><a href="../service/service_mock.html">4 서비스 화면</a></span>
+</nav>
+<nav class="sub-nav" aria-label="이 페이지 메뉴">
+<!--SUBNAV-->
+</nav>
+<main><!--BODY--></main>
+<footer><div class="inner">
+<!--FOOTER-->
+</div></footer>
+
+<script>
+const D = /*DATA*/null;
+
+const fmt = (v, dec, unit) => {
+  if (v == null) return '–';
+  const body = Math.abs(v).toLocaleString('ko-KR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  return (v < 0 && +Math.abs(v).toFixed(dec) !== 0 ? '−' : '') + body + (unit || '');
+};
+
+function nice(lo, hi, n) {
+  const step0 = (hi - lo || 1) / n, mag = Math.pow(10, Math.floor(Math.log10(step0))), q = step0 / mag;
+  const step = (q < 1.5 ? 1 : q < 3 ? 2 : q < 7 ? 5 : 10) * mag, out = [];
+  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+const tickDec = ticks => ticks.some(t => Math.abs(t * 10 - Math.round(t * 10)) > 1e-9) ? 2
+  : ticks.some(t => Math.abs(t - Math.round(t)) > 1e-9) ? 1 : 0;
+
+function tipOf(el) {
+  let t = el.querySelector('.tip');
+  if (!t) { t = document.createElement('div'); t.className = 'tip'; el.appendChild(t); }
+  return t;
+}
+function placeTip(el, t, x, y) {
+  t.style.display = 'block';
+  const w = t.offsetWidth, W = el.clientWidth;
+  let left = x + 12; if (left + w > W) left = x - 12 - w;
+  t.style.left = Math.max(0, left) + 'px'; t.style.top = Math.max(0, y) + 'px';
+}
+
+let measureCtx = null;
+function textW(str, px) {  // 글자 폭(px). 이름표 칸의 너비를 정할 때 씁니다.
+  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+  measureCtx.font = `${px || 12}px ${getComputedStyle(document.body).fontFamily}`;
+  return measureCtx.measureText(String(str)).width;
+}
+function fitText(str, maxW, px) {  // 칸보다 긴 글자는 끝을 … 로 줄입니다.
+  str = String(str);
+  if (textW(str, px) <= maxW) return str;
+  while (str.length > 1 && textW(str + '…', px) > maxW) str = str.slice(0, -1);
+  return str + '…';
+}
+function labelW(labels, px, W, share) {  // 이름표 칸 너비: 가장 긴 이름에 맞추되 그림 너비의 일정 비율을 넘지 않게
+  return Math.min(W * (share || 0.42), Math.max(60, Math.ceil(Math.max(...labels.map(l => textW(l, px)))) + 14));
+}
+
+function drawLine(el, s) {
+  const DT = s.dates || D.dates;
+  const W = el.clientWidth, H = s.h || 320, m = { l: 52, r: 12, t: 10, b: 26 };
+  const n = DT.length, i0 = s.from || 0, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const T = s.log ? Math.log : (v => v);
+  let lo = Infinity, hi = -Infinity;
+  s.series.forEach(q => { for (let i = i0; i < n; i++) { const v = q.v[i]; if (v != null) { if (v < lo) lo = v; if (v > hi) hi = v; } } });
+  if (s.ref != null) { lo = Math.min(lo, s.ref); hi = Math.max(hi, s.ref); }
+  let ticks = s.ticks;
+  if (ticks) { lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]); }
+  else { const pad = (hi - lo) * 0.06; lo -= pad; hi += pad; ticks = nice(lo, hi, 5); }
+  const X = i => m.l + (i - i0) / (n - 1 - i0) * pw;
+  const Y = v => m.t + (1 - (T(v) - T(lo)) / (T(hi) - T(lo))) * ph;
+  const td = tickDec(ticks);
+  let g = '';
+  ticks.forEach(t => { const y = Y(t).toFixed(1);
+    g += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/><text class="ax" x="${m.l - 8}" y="${+y + 4}" text-anchor="end">${fmt(t, td)}</text>`; });
+  let yearIdx = [], cut = 4;
+  for (let i = i0 + 1; i < n; i++) if (DT[i].slice(0, 4) !== DT[i - 1].slice(0, 4)) yearIdx.push(i);
+  if (yearIdx.length < 3) {  // 기간이 짧으면 연도 대신 월 눈금
+    yearIdx = []; cut = 7;
+    for (let i = i0 + 1; i < n; i++) if (DT[i].slice(0, 7) !== DT[i - 1].slice(0, 7)) yearIdx.push(i);
+  }
+  const every = Math.max(1, Math.ceil(yearIdx.length / Math.max(1, Math.floor(pw / (cut === 7 ? 64 : 46)))));
+  yearIdx.forEach((i, k) => { if (k % every) return; const x = X(i).toFixed(1);
+    g += `<line class="grid" x1="${x}" x2="${x}" y1="${H - m.b}" y2="${H - m.b + 4}"/><text class="ax" x="${x}" y="${H - 6}" text-anchor="middle">${DT[i].slice(0, cut)}</text>`; });
+  if (s.ref != null) { const y = Y(s.ref).toFixed(1); g += `<line class="ref" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/>`; }
+  s.series.forEach(q => { let d = '', pen = false;
+    for (let i = i0; i < n; i++) { const v = q.v[i];
+      if (v == null) { pen = false; continue; }
+      d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; }
+    g += `<path class="ln ${q.role}" d="${d}"/>`; });
+  g += `<line class="cross" y1="${m.t}" y2="${H - m.b}" style="display:none"/>`;
+  s.series.forEach(q => { g += `<circle class="dot ${q.role}" r="5" style="display:none"/>`; });
+  const legend = s.series.length > 1
+    ? '<div class="legend">' + s.series.filter(q => !q.hide).map(q => `<span><i class="bg-${q.role}"></i>${q.name}</span>`).join('') + '</div>' : '';
+  el.innerHTML = `${legend}<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${s.series.map(q => q.name).join(', ')} 선 그래프">${g}</svg>`;
+  const svg = el.querySelector('svg'), cross = svg.querySelector('.cross'), dots = svg.querySelectorAll('.dot'), tip = tipOf(el);
+  svg.addEventListener('pointermove', e => {
+    const box = svg.getBoundingClientRect(), px = e.clientX - box.left;
+    const i = Math.max(i0, Math.min(n - 1, Math.round((px - m.l) / pw * (n - 1 - i0)) + i0)), x = X(i);
+    cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.style.display = '';
+    let html = `<b>${DT[i]}</b>`;
+    s.series.forEach((q, k) => { const v = q.v[i];
+      if (v == null) { dots[k].style.display = 'none'; }
+      else { dots[k].setAttribute('cx', x); dots[k].setAttribute('cy', Y(v)); dots[k].style.display = ''; }
+      html += `<br>${q.name} ${fmt(v, s.dec, s.unit)}`; });
+    tip.innerHTML = html; placeTip(el, tip, x, svg.offsetTop + m.t);
+  });
+  svg.addEventListener('pointerleave', () => { cross.style.display = 'none'; dots.forEach(c => c.style.display = 'none'); tip.style.display = 'none'; });
+}
+
+function drawBar(el, s) {
+  const W = el.clientWidth, H = s.h || 300, m = { l: 52, r: 8, t: 20, b: 26 };
+  const n = s.v.length, pw = W - m.l - m.r, ph = H - m.t - m.b, vv = s.v.filter(v => v != null);
+  let lo = Math.min(0, ...vv), hi = Math.max(0, ...vv);
+  const pad = (hi - lo) * 0.12; if (lo < 0) lo -= pad; hi += pad;
+  const ticks = nice(lo, hi, 4), td = tickDec(ticks);
+  const Y = v => m.t + (1 - (v - lo) / (hi - lo)) * ph, band = pw / n, bw = s.dense ? Math.max(1, band - 2) : Math.min(band * 0.62, 56);
+  let g = '';
+  ticks.forEach(t => { const y = Y(t).toFixed(1);
+    g += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/><text class="ax" x="${m.l - 8}" y="${+y + 4}" text-anchor="end">${fmt(t, td)}</text>`; });
+  s.v.forEach((v, i) => {
+    const x = m.l + i * band + (band - bw) / 2, cx = m.l + i * band + band / 2;
+    if (v != null) {
+      const y0 = Y(0), y1 = Y(v), top = Math.min(y0, y1), h = Math.max(1, Math.abs(y1 - y0));
+      g += `<rect class="${s.sign && v < 0 ? 'neg' : 'pos'}" x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(3, bw / 2, h / 2)}"/>`;
+      if (!s.dense && band >= 44) g += `<text class="val" x="${cx.toFixed(1)}" y="${(v >= 0 ? top - 5 : top + h + 14).toFixed(1)}" text-anchor="middle">${fmt(v, s.dec)}</text>`;
+    }
+    if (s.dense) { if (i % (s.tick_every || 1) === 0) g += `<text class="ax" x="${(m.l + i * band).toFixed(1)}" y="${H - 6}" text-anchor="middle">${s.cats[i].replace('-', '−')}</text>`; }
+    else g += `<text class="ax" x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${band < 44 ? "'" + s.cats[i].slice(2) : s.cats[i]}</text>`;
+    g += `<rect class="hit" data-i="${i}" x="${(m.l + i * band).toFixed(1)}" y="${m.t}" width="${band.toFixed(1)}" height="${ph}"/>`;
+  });
+  g += `<line class="ref" style="stroke-dasharray:none" x1="${m.l}" x2="${W - m.r}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="막대 그래프">${g}</svg>`;
+  const svg = el.querySelector('svg'), tip = tipOf(el);
+  svg.addEventListener('pointermove', e => {
+    const i = e.target.dataset && e.target.dataset.i; if (i == null) { tip.style.display = 'none'; return; }
+    tip.innerHTML = `<b>${s.tips ? s.tips[i] : s.cats[i]}</b><br>${fmt(s.v[i], s.dec, s.unit)}`;
+    placeTip(el, tip, m.l + (+i + 0.5) * band, m.t);
+  });
+  svg.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+}
+
+function drawHbar(el, s) {
+  const W = el.clientWidth, row = 26, lw = labelW(s.cats, 12, W, 0.5), m = { t: 4, b: 24, r: 48 };
+  const n = s.v.length, H = m.t + n * row + m.b, pos = !!s.pos, full = W - lw - m.r;
+  const pad = pos ? 0 : 40, x0 = pos ? lw : lw + pad + (full - pad) / 2, half = pos ? full : (full - pad) / 2;
+  const X = v => x0 + Math.max(-s.lim, Math.min(s.lim, v)) / s.lim * half;
+  const td = s.tdec == null ? 2 : s.tdec, vd = s.vdec == null ? 2 : s.vdec;
+  let g = '';
+  (pos ? [0, 0.25, 0.5, 0.75, 1] : [-1, -0.5, 0, 0.5, 1]).forEach(k => { const t = k * s.lim, x = X(t).toFixed(1);
+    g += `<line class="grid" x1="${x}" x2="${x}" y1="${m.t}" y2="${H - m.b}"/><text class="ax" x="${x}" y="${H - 6}" text-anchor="middle">${fmt(t, td)}</text>`; });
+  s.v.forEach((v, i) => {
+    const y = m.t + i * row;
+    g += `<text class="ax" style="opacity:1" x="${lw - 8}" y="${y + 17}" text-anchor="end">${fitText(s.cats[i], lw - 10, 12)}</text>`;
+    if (v == null) g += `<text class="ax" x="${x0 + 5}" y="${y + 17}">–</text>`;
+    else { const a = X(Math.min(0, v)), b = X(Math.max(0, v));
+      g += `<rect class="${v < 0 ? 'neg' : 'pos'}" x="${a.toFixed(1)}" y="${y + 6}" width="${Math.max(1, b - a).toFixed(1)}" height="${row - 12}" rx="3"/>`;
+      g += `<text class="val" x="${(v < 0 ? a - 5 : b + 5).toFixed(1)}" y="${y + 17}" text-anchor="${v < 0 ? 'end' : 'start'}">${fmt(v, vd)}</text>`; }
+    g += `<rect class="hit" data-i="${i}" x="0" y="${y}" width="${W}" height="${row}"/>`;
+  });
+  g += `<line class="ref" style="stroke-dasharray:none" x1="${x0}" x2="${x0}" y1="${m.t}" y2="${H - m.b}"/>`;
+  if (s.ref != null) g += `<line class="ref" x1="${X(s.ref).toFixed(1)}" x2="${X(s.ref).toFixed(1)}" y1="${m.t}" y2="${H - m.b}"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="가로 막대 그래프">${g}</svg>`;
+  const svg = el.querySelector('svg'), tip = tipOf(el);
+  svg.addEventListener('pointermove', e => {
+    const i = e.target.dataset && e.target.dataset.i; if (i == null) { tip.style.display = 'none'; return; }
+    tip.innerHTML = `<b>${s.cats[i]}</b><br>${s.tip || '상관'} ${fmt(s.v[i], s.dec, s.unit)}`;
+    placeTip(el, tip, x0, m.t + i * row);
+  });
+  svg.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+}
+
+function drawHeat(el, s) {
+  const W = el.clientWidth, yl = s.labels, xl = s.xlabels || s.labels, lw = labelW(yl, 12, W, s.xlabels ? 0.42 : 0.3);
+  const top = s.xlabels ? 34 : lw, cw = (W - lw - 30) / xl.length, ch = s.xlabels ? Math.min(cw, 44) : cw, H = top + ch * yl.length;
+  let g = '';
+  yl.forEach((name, i) => { g += `<text class="ax" style="opacity:1" x="${lw - 6}" y="${(top + (i + 0.5) * ch + 4).toFixed(1)}" text-anchor="end">${fitText(name, lw - 8, 12)}</text>`; });
+  xl.forEach((name, j) => { const x = lw + (j + 0.5) * cw;
+    g += s.xlabels ? `<text class="ax" style="opacity:1" x="${x.toFixed(1)}" y="${top - 10}" text-anchor="middle">${fitText(name, cw - 4, 12)}</text>`
+      : `<text class="ax" style="opacity:1" transform="translate(${x.toFixed(1)},${top - 6}) rotate(-55)">${name}</text>`; });
+  s.z.forEach((row, i) => row.forEach((v, j) => {
+    const x = lw + j * cw, y = top + i * ch;
+    if (v == null) { g += `<text class="ax" x="${(x + cw / 2).toFixed(1)}" y="${(y + ch / 2 + 4).toFixed(1)}" text-anchor="middle">–</text>`; return; }
+    const a = Math.max(0, Math.min(1, (Math.abs(v) - s.lo) / (s.hi - s.lo)));
+    g += `<rect class="${v < 0 ? (s.negRed ? 'negr' : 'neg') : 'pos'}" x="${(x + 1).toFixed(1)}" y="${(y + 1).toFixed(1)}" width="${(cw - 2).toFixed(1)}" height="${(ch - 2).toFixed(1)}" rx="3" fill-opacity="${(0.06 + 0.94 * a).toFixed(2)}"/>`;
+    if (cw >= 30) g += `<text class="cellv" x="${(x + cw / 2).toFixed(1)}" y="${(y + ch / 2 + 3.5).toFixed(1)}" text-anchor="middle" style="fill:${a > 0.55 ? '#ffffff' : 'var(--c-ink)'}${s.xlabels ? ';font-size:12px' : ''}">${fmt(v, s.dec)}</text>`;
+    g += `<rect class="hit" data-i="${i}" data-j="${j}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cw.toFixed(1)}" height="${ch.toFixed(1)}"/>`;
+  }));
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="히트맵">${g}</svg>`;
+  const svg = el.querySelector('svg'), tip = tipOf(el);
+  svg.addEventListener('pointermove', e => {
+    const d = e.target.dataset; if (!d || d.i == null) { tip.style.display = 'none'; return; }
+    tip.innerHTML = `<b>${s.row || ''}${yl[d.i]}</b><br>${s.col || ''}${xl[d.j]}<br>${fmt(s.z[d.i][d.j], s.dec, s.unit)}`;
+    placeTip(el, tip, lw + (+d.j + 1) * cw, top + d.i * ch);
+  });
+  svg.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+}
+
+function drawNet(el, s) {
+  const W = el.clientWidth, H = Math.min(W, 600), cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - (W < 520 ? 88 : 92), n = s.nodes.length;
+  const pos = s.nodes.map((_, i) => { const a = 2 * Math.PI * i / n - Math.PI / 2; return [cx + R * Math.cos(a), cy + R * Math.sin(a), a]; });
+  const idx = {}; s.nodes.forEach((d, i) => { idx[d.name] = i; });
+  const id = 'arw' + Math.random().toString(36).slice(2, 8), wmax = Math.max(...s.edges.map(e => e.w));
+  let g = `<defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="arrow" d="M0 0L10 5L0 10z"/></marker></defs>`;
+  s.edges.forEach((e, k) => {
+    const [x1, y1] = pos[idx[e.a]], [x2, y2] = pos[idx[e.b]], len = Math.hypot(x2 - x1, y2 - y1), cut = s.directed ? 13 / len : 0;
+    g += `<line class="edge" data-a="${idx[e.a]}" data-b="${idx[e.b]}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${(x2 - (x2 - x1) * cut).toFixed(1)}" y2="${(y2 - (y2 - y1) * cut).toFixed(1)}" stroke-width="${(1 + e.w / wmax * 5).toFixed(1)}" opacity="0.55"${s.directed ? ` marker-end="url(#${id})"` : ''}/>`;
+  });
+  s.nodes.forEach((d, i) => {
+    const [x, y, a] = pos[i], lx = cx + (R + 16) * Math.cos(a), ly = cy + (R + 16) * Math.sin(a);
+    const anchor = Math.abs(Math.cos(a)) < 0.2 ? 'middle' : Math.cos(a) > 0 ? 'start' : 'end';
+    g += `<text class="nlab" x="${lx.toFixed(1)}" y="${(ly + 4 + (anchor === 'middle' ? (Math.sin(a) > 0 ? 8 : -4) : 0)).toFixed(1)}" text-anchor="${anchor}">${d.name}</text>`;
+    g += `<circle class="node${d.v < 0 ? ' minus' : ''}" data-i="${i}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10"/>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="네트워크 그림">${g}</svg>`;
+  const svg = el.querySelector('svg'), tip = tipOf(el), lines = svg.querySelectorAll('.edge');
+  svg.addEventListener('pointermove', e => {
+    const i = e.target.dataset && e.target.dataset.i;
+    if (i == null || !e.target.classList.contains('node')) { lines.forEach(l => l.setAttribute('opacity', 0.55)); tip.style.display = 'none'; return; }
+    lines.forEach(l => l.setAttribute('opacity', (l.dataset.a === i || l.dataset.b === i) ? 1 : 0.08));
+    tip.innerHTML = `<b>${s.nodes[i].name}</b><br>${s.nodes[i].tip}`;
+    placeTip(el, tip, pos[i][0], pos[i][1]);
+  });
+  svg.addEventListener('pointerleave', () => { lines.forEach(l => l.setAttribute('opacity', 0.55)); tip.style.display = 'none'; });
+}
+
+let FC_H = 1;  // 지금 보고 있는 예측 기간 (D+h)
+function monthTicks(DT, X, y0, y1, pw) {  // 달이 바뀌는 곳에 눈금과 이름
+  let idx = [], g = '';
+  for (let i = 1; i < DT.length; i++) if (DT[i].slice(0, 7) !== DT[i - 1].slice(0, 7)) idx.push(i);
+  const every = Math.max(1, Math.ceil(idx.length / Math.max(1, Math.floor(pw / 58))));
+  idx.forEach((i, k) => { if (k % every) return; const x = X(i).toFixed(1);
+    g += `<line class="grid" x1="${x}" x2="${x}" y1="${y0}" y2="${y0 + 4}"/><text class="ax" x="${x}" y="${y1}" text-anchor="middle">${DT[i].slice(2, 7)}</text>`; });
+  return g;
+}
+function pathOf(vals, X, Y, off) {
+  let d = '', pen = false;
+  vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i + off).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; });
+  return d;
+}
+function bandOf(lo, hi, X, Y, off) {
+  const up = [], dn = [];
+  lo.forEach((v, i) => { if (v == null || hi[i] == null) return; up.push(X(i + off).toFixed(1) + ' ' + Y(hi[i]).toFixed(1)); dn.unshift(X(i + off).toFixed(1) + ' ' + Y(v).toFixed(1)); });
+  return up.length ? 'M' + up.concat(dn).join('L') + 'Z' : '';
+}
+// 모델 하나의 '예측과 실제' 선 그래프와 '월별 MASE' 막대 그래프. 두 그림은 따로 그리되 가로축(날짜)을 똑같이 맞춥니다.
+function drawFc(el, s) {
+  const md = s.models[el.dataset.model]; if (!md) return;
+  const h = FC_H, k = h - 1, DT = s.dates, n = DT.length, W = el.clientWidth, m = { l: 54, r: 12 };
+  const pw = W - m.l - m.r, X = i => m.l + i / (n - 1) * pw;
+  const q50 = md.q50[k], lo = md.lo[k], hi = md.hi[k], off = k;  // h 일 앞 예측은 목표 날짜 기준으로 h-1 칸 뒤에서 시작
+  // --- 위: 예측과 실제 ---
+  const H1 = 250, t1 = 10, b1 = 24, ph1 = H1 - t1 - b1;
+  let vlo = s.ymin, vhi = s.ymax;  // 모든 모델·예측 기간이 같은 세로축을 씁니다
+  const ticks = nice(vlo, vhi, 5), Y1 = v => t1 + (1 - (Math.max(vlo, Math.min(vhi, v)) - vlo) / (vhi - vlo)) * ph1;  // 세로축 밖은 가장자리에 붙입니다
+  let g1 = '';
+  ticks.forEach(t => { const y = Y1(t).toFixed(1);
+    g1 += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/><text class="ax" x="${m.l - 8}" y="${+y + 4}" text-anchor="end">${fmt(t, 0)}</text>`; });
+  g1 += monthTicks(DT, X, H1 - b1, H1 - 6, pw);
+  g1 += `<path class="band90" d="${bandOf(lo, hi, X, Y1, off)}"/>`;
+  g1 += `<path class="ln ink thin" d="${pathOf(s.actual, X, Y1, 0)}"/><path class="ln accent thin" d="${pathOf(q50, X, Y1, off)}"/>`;
+  g1 += `<line class="cross" y1="${t1}" y2="${H1 - b1}" style="display:none"/><circle class="dot ink" r="4" style="display:none"/><circle class="dot accent" r="4" style="display:none"/>`;
+  // --- 아래: 월별 MASE ---
+  const H2 = 150, t2 = 16, b2 = 24, ph2 = H2 - t2 - b2, mm = md.mase_m[k];
+  const top = Math.max(1.5, Math.min(3, Math.max(...mm.filter(v => v != null)) * 1.12));
+  const Y2 = v => t2 + (1 - Math.min(v, top) / top) * ph2;
+  let g2 = '';
+  [0, 0.5, 1, 1.5, 2, 2.5, 3].filter(t => t <= top + 1e-9).forEach(t => { const y = Y2(t).toFixed(1);
+    g2 += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/><text class="ax" x="${m.l - 8}" y="${+y + 4}" text-anchor="end">${fmt(t, 1)}</text>`; });
+  g2 += monthTicks(DT, X, H2 - b2, H2 - 6, pw);
+  s.months.forEach((mo, i) => { const v = mm[i]; if (v == null) return;
+    const xa = X(Math.max(0, mo[1] - 0.5)) + 1.5, xb = X(Math.min(n - 1, mo[2] + 0.5)) - 1.5, y = Y2(v), y0 = Y2(0);
+    g2 += `<rect class="${v < 1 ? 'pos' : 'neg'}" x="${xa.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(2, xb - xa).toFixed(1)}" height="${Math.max(1, y0 - y).toFixed(1)}" rx="3"/>`;
+    if (xb - xa >= 30) g2 += `<text class="val" x="${((xa + xb) / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle">${fmt(v, 2)}${v > top ? '↑' : ''}</text>`;
+    g2 += `<rect class="hit" data-i="${i}" x="${xa.toFixed(1)}" y="${t2}" width="${Math.max(2, xb - xa).toFixed(1)}" height="${ph2}"/>`; });
+  g2 += `<line class="ref" x1="${m.l}" x2="${W - m.r}" y1="${Y2(1).toFixed(1)}" y2="${Y2(1).toFixed(1)}"/>`;
+  el.innerHTML = `<p class="sub-title">D+${h} 예측과 실제 <span style="font-weight:400">· 검은 선 실제, 파란 선 예측 중앙값, 옅은 띠 90% 구간</span></p>`
+    + `<svg viewBox="0 0 ${W} ${H1}" height="${H1}" role="img" aria-label="${md.name} D+${h} 예측과 실제 선 그래프">${g1}</svg>`
+    + `<p class="sub-title">월별 MASE <span style="font-weight:400">· 점선(1.0)보다 낮으면 그 달은 랜덤워크보다 정확</span></p>`
+    + `<svg viewBox="0 0 ${W} ${H2}" height="${H2}" role="img" aria-label="${md.name} D+${h} 월별 MASE 막대 그래프">${g2}</svg>`;
+  const note = el.closest('figure') && el.closest('figure').querySelector('[data-fc-stat]');
+  if (note) note.textContent = `D+${h} MASE ${fmt(md.mase[k], 3)} · 90% 구간 적중률 ${fmt(md.picp[k], 1)}%`;
+  const svgs = el.querySelectorAll('svg'), tip = tipOf(el), cross = svgs[0].querySelector('.cross'), dots = svgs[0].querySelectorAll('.dot');
+  svgs[0].addEventListener('pointermove', e => {
+    const box = svgs[0].getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - box.left - m.l) / pw * (n - 1)))), x = X(i);
+    const a = s.actual[i], p = q50[i - off];
+    cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.style.display = '';
+    [[a, dots[0]], [p, dots[1]]].forEach(([v, d]) => { if (v == null) d.style.display = 'none'; else { d.setAttribute('cx', x); d.setAttribute('cy', Y1(v)); d.style.display = ''; } });
+    tip.innerHTML = `<b>${DT[i]}</b><br>실제 ${fmt(a, s.dec)}<br>D+${h} 예측 ${fmt(p, s.dec)}` + (p == null ? '' : `<br>90% 구간 ${fmt(lo[i - off], s.dec)} ~ ${fmt(hi[i - off], s.dec)}`);
+    placeTip(el, tip, x, svgs[0].offsetTop + t1);
+  });
+  svgs[0].addEventListener('pointerleave', () => { cross.style.display = 'none'; dots.forEach(d => d.style.display = 'none'); tip.style.display = 'none'; });
+  svgs[1].addEventListener('pointermove', e => {
+    const i = e.target.dataset && e.target.dataset.i; if (i == null) { tip.style.display = 'none'; return; }
+    tip.innerHTML = `<b>${s.months[i][0]}</b><br>D+${h} MASE ${fmt(mm[i], 3)}`;
+    placeTip(el, tip, X((s.months[i][1] + s.months[i][2]) / 2), svgs[1].offsetTop + t2);
+  });
+  svgs[1].addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+}
+// 실사례 검증: 기준일에서 뻗어 나가는 예측(중앙값과 80·90% 구간)과 실제 지수.
+function drawCase(el, s) {
+  const DT = s.dates, n = DT.length, W = el.clientWidth, H = s.h || 300, m = { l: 54, r: 14, t: 12, b: 26 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b, X = i => m.l + i / (n - 1) * pw;
+  let lo = Infinity, hi = -Infinity;
+  const see = v => { if (v != null) { if (v < lo) lo = v; if (v > hi) hi = v; } };
+  s.actual.forEach(see); s.fans.forEach(f => { f.lo90.forEach(see); f.hi90.forEach(see); });
+  const pad = (hi - lo) * 0.05; lo -= pad; hi += pad;
+  const ticks = nice(lo, hi, 5), Y = v => m.t + (1 - (v - lo) / (hi - lo)) * ph;
+  let g = '';
+  ticks.forEach(t => { const y = Y(t).toFixed(1);
+    g += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/><text class="ax" x="${m.l - 8}" y="${+y + 4}" text-anchor="end">${fmt(t, 0)}</text>`; });
+  const step = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(pw / 52))));
+  DT.forEach((d, i) => { if (i % step) return; const x = X(i).toFixed(1);
+    g += `<line class="grid" x1="${x}" x2="${x}" y1="${H - m.b}" y2="${H - m.b + 4}"/><text class="ax" x="${x}" y="${H - 6}" text-anchor="${+x > W - m.r - 18 ? 'end' : 'middle'}">${d.slice(5)}</text>`; });
+  s.fans.forEach(f => {
+    const o = f.origin, wrap = a => [f.base].concat(a);  // 기준일 종가에서 시작
+    g += `<path class="band90" d="${bandOf(wrap(f.lo90), wrap(f.hi90), X, Y, o)}"/>`;
+    if (f.lo80) g += `<path class="band80" d="${bandOf(wrap(f.lo80), wrap(f.hi80), X, Y, o)}"/>`;
+    g += `<line class="mark" x1="${X(o).toFixed(1)}" x2="${X(o).toFixed(1)}" y1="${m.t}" y2="${H - m.b}"/>`;
+  });
+  g += `<path class="ln ink" d="${pathOf(s.actual, X, Y, 0)}"/>`;
+  s.fans.forEach(f => { g += `<path class="ln accent" d="${pathOf([f.base].concat(f.q50), X, Y, f.origin)}"/><circle class="dot accent" style="display:block" r="4" cx="${X(f.origin).toFixed(1)}" cy="${Y(f.base).toFixed(1)}"/>`; });
+  g += `<line class="cross" y1="${m.t}" y2="${H - m.b}" style="display:none"/>`;
+  el.innerHTML = `<div class="legend"><span><i class="bg-ink"></i>실제 ${s.target}</span><span><i class="bg-accent"></i>예측 중앙값</span><span><i class="bg-accent" style="height:10px;opacity:.25"></i>80·90% 구간</span></div>`
+    + `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="기준일별 예측과 실제 ${s.target} 그래프">${g}</svg>`;
+  const svg = el.querySelector('svg'), tip = tipOf(el), cross = svg.querySelector('.cross');
+  svg.addEventListener('pointermove', e => {
+    const box = svg.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - box.left - m.l) / pw * (n - 1)))), x = X(i);
+    cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.style.display = '';
+    let html = `<b>${DT[i]}</b><br>실제 ${fmt(s.actual[i], s.dec)}`;
+    s.fans.forEach(f => { const j = i - f.origin - 1; if (j < 0 || j >= f.q50.length) return;
+      html += `<br>${f.name} 기준 D+${j + 1}: ${fmt(f.q50[j], s.dec)} (90% ${fmt(f.lo90[j], s.dec)} ~ ${fmt(f.hi90[j], s.dec)})`; });
+    tip.innerHTML = html; placeTip(el, tip, x, svg.offsetTop + m.t);
+  });
+  svg.addEventListener('pointerleave', () => { cross.style.display = 'none'; tip.style.display = 'none'; });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('.hpick button'); if (!b) return;
+  FC_H = +b.dataset.h;
+  document.querySelectorAll('.hpick button').forEach(x => { const on = +x.dataset.h === FC_H; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('[data-fc-h]').forEach(x => { x.textContent = 'D+' + FC_H; });
+  drawAll();
+});
+if (window.self !== window.top) document.documentElement.classList.add('embedded');  // 상위 페이지 안에 들어가 있을 때
+
+const DRAW = { line: drawLine, hbar: drawHbar, heat: drawHeat, net: drawNet, fc: drawFc, case: drawCase };
+function drawIn(root, view) {
+  root.querySelectorAll('.chart').forEach(el => {
+    const s = view.charts[el.dataset.chart]; if (!s) return;
+    if (s.own_dates === undefined) s.own_dates = !!s.dates;  // 차트가 자기 날짜를 갖고 있으면 그대로 씁니다
+    if (!s.own_dates) s.dates = view.dates;
+    (DRAW[s.type] || drawBar)(el, s);
+  });
+}
+function drawAll() {
+  if (!D.views) { drawIn(document, D); return; }
+  const active = document.querySelector('.view.active');  // 보이는 메뉴의 차트만 그립니다
+  if (active) drawIn(active, D.views[active.dataset.view]);
+}
+function showView(name, targetId) {
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.dataset.view === name));
+  document.querySelectorAll('.global-nav a[data-view]').forEach(a => {
+    a.classList.toggle('on', a.dataset.view === name);
+    if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  drawAll();
+  const el = targetId && document.getElementById(targetId);
+  if (el) el.scrollIntoView(); else window.scrollTo(0, 0);
+}
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (D.views[h]) { showView(h); return; }
+  const el = h && document.getElementById(h), view = el && el.closest('.view');
+  if (view) showView(view.dataset.view, h); else showView(Object.keys(D.views)[0]);
+}
+let timer = null, lastW = window.innerWidth;
+window.addEventListener('resize', () => { if (window.innerWidth === lastW) return; lastW = window.innerWidth; clearTimeout(timer); timer = setTimeout(drawAll, 150); });
+if (D.views) { window.addEventListener('hashchange', route); route(); } else drawAll();
+</script>
+</body>
+</html>
