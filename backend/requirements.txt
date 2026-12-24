@@ -1,7 +1,20 @@
+# 리포트·API·DB (backend/app/)
+psycopg[binary]>=3.2
+python-dotenv>=1.0
+pytest>=8
+pymupdf>=1.24
+kiwipiepy>=0.18
+sentence-transformers>=3.0
+anthropic>=2.0
+langgraph>=1.0
+fastapi>=0.115
+uvicorn[standard]>=0.30
+httpx>=0.27
+pyarrow>=17
+# 자료 수집 (krx_collect.py, dart_*.py, macro_collect.py)
 requests
 pandas
-python-dotenv
-# 분석·예측 (eda_2026h1.py, forecast_model.py, forecast_plots.py)
+# 분석·예측 (eda_*.py, index_*.py, analysis/, forecast_model.py)
 numpy
 scipy
 matplotlib
@@ -9,15 +22,10 @@ statsmodels
 scikit-learn
 arch
 lightgbm
-# 2차 가공·관계 분석 (analysis/)
-pyarrow
 networkx
 # KOSPI 다중 기간 예측 실험 (kospi_forecast_agent/)
-langgraph
 langgraph-checkpoint-sqlite
 pyyaml
-pytest
 torch
-# 시계열 파운데이션 모델 (없으면 해당 모델만 건너뜀)
-chronos-forecasting>=3.0
-timesfm[torch]>=3.0
+# 시계열 파운데이션 모델(Chronos, TimesFM)은 무거워서 따로 설치합니다:
+#   pip install -r kospi_forecast_agent/requirements-extra.txt

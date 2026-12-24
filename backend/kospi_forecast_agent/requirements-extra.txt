@@ -1,0 +1,4 @@
+# (선택) 시계열 파운데이션 모델. 설치하지 않으면 예측 실험에서 이 두 모델만 건너뜁니다.
+# 용량이 커서 자동 테스트(GitHub)용 requirements.txt 에서 뺐습니다.
+chronos-forecasting>=3.0
+timesfm[torch]>=3.0
