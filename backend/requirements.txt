@@ -1,3 +1,4 @@
+# 리포트·API·DB (backend/app/)
 psycopg[binary]>=3.2
 python-dotenv>=1.0
 pytest>=8
@@ -10,3 +11,21 @@ fastapi>=0.115
 uvicorn[standard]>=0.30
 httpx>=0.27
 pyarrow>=17
+# 자료 수집 (krx_collect.py, dart_*.py, macro_collect.py)
+requests
+pandas
+# 전처리·분석 (eda_*.py, index_*.py, analysis/)
+numpy
+scipy
+matplotlib
+statsmodels
+scikit-learn
+arch
+lightgbm
+networkx
+# KOSPI 다중 기간 예측 실험 (kospi_forecast_agent/)
+langgraph-checkpoint-sqlite
+pyyaml
+torch
+# 시계열 파운데이션 모델(Chronos, TimesFM)은 무거워서 따로 설치합니다:
+#   pip install -r kospi_forecast_agent/requirements-extra.txt

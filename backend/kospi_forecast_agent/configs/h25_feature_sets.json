@@ -1,0 +1,98 @@
+{
+ "sets": {
+  "target_only": [
+   "kospi_ret"
+  ],
+  "base_11": [
+   "kospi_ret",
+   "kosdaq_ret",
+   "adv_ratio",
+   "foreign_net_r",
+   "per_dev",
+   "foreign_hold_chg",
+   "short_r",
+   "us_nasdaq_ret",
+   "us_sox_ret",
+   "us_vix_chg",
+   "us_dxy_ret"
+  ],
+  "eda_ret": [
+   "kospi_ret",
+   "e22",
+   "e23"
+  ],
+  "eda_vol": [
+   "kospi_ret",
+   "e02",
+   "e01",
+   "e10",
+   "e09"
+  ],
+  "eda_core": [
+   "kospi_ret",
+   "e22",
+   "e23",
+   "e02",
+   "e01",
+   "e10",
+   "e09"
+  ],
+  "stable": [
+   "kospi_ret",
+   "e22",
+   "e15",
+   "e01",
+   "e02",
+   "us_vix_chg",
+   "e14",
+   "e20"
+  ],
+  "base_plus_core": [
+   "kospi_ret",
+   "kosdaq_ret",
+   "adv_ratio",
+   "foreign_net_r",
+   "per_dev",
+   "foreign_hold_chg",
+   "short_r",
+   "us_nasdaq_ret",
+   "us_sox_ret",
+   "us_vix_chg",
+   "us_dxy_ret",
+   "e22",
+   "e23",
+   "e02",
+   "e01",
+   "e10",
+   "e09"
+  ]
+ },
+ "labels": {
+  "target_only": "변수 없음 (지수 수익률만)",
+  "base_11": "기존 11개 (국내 7 + 미국 4)",
+  "eda_ret": "deep EDA 수익률 변수",
+  "eda_vol": "deep EDA 변동성 변수",
+  "eda_core": "deep EDA 핵심 (수익률 + 변동성)",
+  "stable": "안정성 선별 (전체 후보에서)",
+  "base_plus_core": "기존 11개 + deep EDA 핵심"
+ },
+ "selected_return": [
+  "e22",
+  "e15",
+  "e01",
+  "e02",
+  "us_vix_chg"
+ ],
+ "selected_vol": [
+  "e02",
+  "e01",
+  "e14",
+  "e20",
+  "us_vix_chg"
+ ],
+ "selection_rows": [
+  "2017-05-23",
+  "2024-05-27",
+  1724
+ ]
+}
