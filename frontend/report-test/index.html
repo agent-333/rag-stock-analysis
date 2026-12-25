@@ -10,7 +10,8 @@
   실행 (레포 맨 위 폴더에서):
     1) cd backend && .venv/bin/uvicorn app.main:app      (서버, 8000번)
     2) python3 -m http.server 3000 -d frontend           (화면, 3000번)
-    3) 브라우저에서 http://localhost:3000
+    3) 브라우저에서 http://localhost:3000/report-test/
+  서버가 없거나 꺼져 있으면 이 폴더의 reports/날짜.json (저장본)을 대신 보여 줍니다.
   shortcut: 프레임워크 없이 파일 하나, 화면 기술(Next.js/React)이 정해지면 옮깁니다.
 -->
 <style>
@@ -56,8 +57,11 @@ ol{padding-left:20px;font-size:13.5px;color:var(--sub)}li{margin:4px 0}
   <div class="asof" id="asof"></div>
 </header>
 <main class="wrap" id="app"><div class="card msg">날짜를 고르고 '보기'를 눌러 주세요.</div></main>
+<p class="small" style="text-align:center;padding:0 16px 28px">AI 에이전트 부트캠프 팀 프로젝트의 시험 화면입니다. 투자 권유가 아닙니다.</p>
 <script>
-const API = new URLSearchParams(location.search).get('api') || 'http://127.0.0.1:8000';
+// 내 컴퓨터에서 열면 로컬 서버를, 그 밖의 주소(배포본)에서는 저장본만 씁니다
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const API = new URLSearchParams(location.search).get('api') || (LOCAL ? 'http://127.0.0.1:8000' : '');
 const $ = id => document.getElementById(id);
 // 리포트 글은 AI가 쓴 것이라 화면에 넣기 전에 항상 글자 그대로 바꿉니다 (태그로 실행되지 않게)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -81,7 +85,7 @@ function render(r) {
   const idx = Object.fromEntries((r.sources || []).map((s, i) => [s.doc_id, i + 1]));
   const refs = ids => (ids || []).filter(d => idx[d]).map(d => `<span class="n">[${idx[d]}]</span>`).join('');
   const table = (head, rows) => rows.length ? `<table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(c => `<tr>${c.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</table>` : '';
-  $('asof').textContent = `리포트 날짜 ${r.as_of} · ${r.base_date} 장 마감까지의 자료`;
+  $('asof').textContent = `리포트 날짜 ${r.as_of} · ${r.base_date} 장 마감까지의 자료${r._saved ? ' · 저장본' : ''}`;
   const chk = r.check || {};
   $('app').innerHTML = `
     <section class="card wide"><h2>오늘 한 줄 <span class="tag ${chk.passed ? '' : 'bad'}">${chk.passed ? '점검 통과' : '점검 미통과'}</span></h2><div class="one">${esc(r.one_line)}</div></section>
@@ -100,18 +104,31 @@ function render(r) {
       <p class="small" style="margin-top:10px">${(r.evidence?.checks || []).map(c => `${c.ok ? '✓' : '✗'} ${esc(c.name)} (${esc(c.detail)})`).join(' · ')}</p></section>`;
 }
 
+// 서버에서 받고, 서버에 닿지 못하면(TypeError) 저장본을 씁니다. 서버가 답한 오류(주말 등)는 그대로 보여 줍니다.
+async function fetchReport(day) {
+  try {
+    if (!API) throw new TypeError('no server');
+    const res = await fetch(`${API}/report?as_of=${day}`);
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.detail || `서버 오류 ${res.status}`);
+    return body;
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+    const saved = await fetch(`reports/${day}.json`).catch(() => null);
+    if (!saved || !saved.ok) throw e;
+    return { ...(await saved.json()), _saved: true };
+  }
+}
+
 async function load() {
   const day = $('day').value;
   if (!day) return;
   history.replaceState(null, '', `?as_of=${day}${API === 'http://127.0.0.1:8000' ? '' : '&api=' + encodeURIComponent(API)}`);
   $('app').innerHTML = '<div class="card msg">리포트를 불러오는 중입니다. 처음 만드는 날짜는 1분쯤 걸립니다.</div>';
   try {
-    const res = await fetch(`${API}/report?as_of=${day}`);
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.detail || `서버 오류 ${res.status}`);
-    render(body);
+    render(await fetchReport(day));
   } catch (e) {
-    const hint = e instanceof TypeError ? `서버(${API})에 닿지 못했습니다. 서버가 켜져 있는지 확인해 주세요.` : e.message;
+    const hint = e instanceof TypeError ? (API ? `서버(${API})에 닿지 못했고, 이 날짜의 저장본도 없습니다.` : '이 날짜의 저장본이 없습니다.') : e.message;
     $('app').innerHTML = `<div class="card msg">리포트를 보여 줄 수 없습니다.<br>${esc(hint)}</div>`;
   }
 }
