@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import ANTHROPIC_API_KEY, DATABASE_URL, FRONTEND_ORIGINS, require
 from app.report.charts import build_charts
 from app.report.graph import generate_report
+from app.report.predict import predict, track_record
 from app.report.snapshot import build_snapshot, has_close
 from app.report.store import load_report, save_report
 
@@ -48,6 +49,15 @@ def _cached_report(as_of: date) -> dict:
     return body
 
 
+def _numbers_only(as_of: date) -> dict:
+    """AI 글 없이 코드로 계산되는 칸만 (시장 숫자·예측). 리포트와 칸 이름이 같고 one_line 이 없습니다. Claude 요금 없음."""
+    snap = build_snapshot(as_of)
+    base = date.fromisoformat(snap["base_date"])
+    return {"format": "numbers", "as_of": as_of.isoformat(), "base_date": snap["base_date"],
+            **{k: snap[k] for k in ("korea", "flows", "macro", "overnight", "filings")},
+            "prediction": predict(base, "KOSPI"), "evidence": {"record": track_record(base)}}
+
+
 def check_date(as_of: date) -> None:
     """그 날짜 아침 리포트를 만들 수 있는지 봅니다. 안 되면 이유를 담은 HTTPException (app.daily 도 같이 씀)."""
     today = _today()
@@ -69,9 +79,12 @@ def check_date(as_of: date) -> None:
 
 
 @app.get("/report")
-def report(as_of: date = Query(description="리포트 날짜 YYYY-MM-DD. 그날 아침 장 시작 전 기준 (어제 장 마감·간밤 미국 장까지)")) -> dict:
+def report(as_of: date = Query(description="리포트 날짜 YYYY-MM-DD. 그날 아침 장 시작 전 기준 (어제 장 마감·간밤 미국 장까지)"),
+           make: bool = Query(True, description="false 면 새로 만들지 않습니다: 저장된 리포트를 주고, 없으면 숫자 칸만 줍니다 (Claude 요금 없음)")) -> dict:
     """그날 아침 장 시작 전 전망 리포트 JSON (처음 요청은 1분 안팎 걸림)."""
     check_date(as_of)
+    if not make:
+        return load_report(as_of) or _numbers_only(as_of)
     try:
         return _cached_report(as_of)
     except (RuntimeError, anthropic.APIError) as e:

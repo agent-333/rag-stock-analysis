@@ -211,6 +211,7 @@ def predict(as_of: date, index: str) -> dict:
 |---|---|
 | `GET /health` | 서버가 켜져 있는지 확인 |
 | `GET /report?as_of=YYYY-MM-DD` | 기준일 리포트 JSON (5절 모양). 처음 요청은 30초 안팎, 같은 날짜 재요청은 저장된 결과를 바로 돌려줌 |
+| `GET /report?as_of=…&make=false` | 새로 만들지 않음: 저장된 리포트가 있으면 그것을, 없으면 숫자 칸만 돌려줌 (`one_line` 없음, Claude 안 씀). 화면이 날짜를 고를 때 씀 |
 | `GET /charts?as_of=YYYY-MM-DD` | 화면 그래프 값: 최근 20거래일 변화 7종과 KOSPI 종가 (DB 계산, Claude 안 씀) |
 
 - 오류: 미래 날짜 400, 데이터 없는 날짜 404, 날짜 형식 오류 422, Claude 호출 실패 502

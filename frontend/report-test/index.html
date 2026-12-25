@@ -12,7 +12,9 @@
     1) cd backend && .venv/bin/uvicorn app.main:app      (서버, 8000번)
     2) python3 -m http.server 3000 -d frontend           (화면, 3000번)
     3) 브라우저에서 http://localhost:3000/report-test/
+  아직 리포트가 없는 날짜는 숫자와 그래프만 보여 줍니다. AI 요금은 '리포트 만들기'를 눌렀을 때만 듭니다.
   서버가 없거나 꺼져 있으면 이 폴더의 reports/날짜.json, reports/날짜.charts.json (저장본)을 대신 보여 줍니다.
+  배포본은 reports/index.json (저장본 날짜 목록)을 읽어 고를 수 있는 날짜를 위에 보여 줍니다.
   shortcut: 프레임워크 없이 파일 하나, 화면 기술(Next.js/React)이 정해지면 옮깁니다.
 -->
 <style>
@@ -51,6 +53,9 @@ svg.ch{width:100%;height:auto;display:block;touch-action:pan-y}svg.ch text{font-
 .tabs button{background:none;color:var(--muted);border-radius:0;padding:10px 12px;border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
 .ptitle{display:none}
+#saved{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#saved:empty{display:none}
+#saved button{background:var(--soft2);color:var(--sub);padding:6px 11px;font-size:13px}#saved button[aria-pressed=true]{background:#e8f3ff;color:var(--accent)}
+.make{margin-top:10px;display:block}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 22px}
 table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 12px}
 td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
@@ -63,7 +68,7 @@ ol{padding-left:20px;font-size:13.5px;color:var(--sub)}li{margin:4px 0}
 @media(max-width:980px){.wrap{grid-template-columns:1fr}header{padding:10px 16px}}
 @media(max-width:640px){.tiles,.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}.srow{grid-template-columns:1fr 1fr}}
 /* PDF 저장 = 브라우저 인쇄. 버튼과 탭은 빼고, 탭 안의 내용은 모두 펼칩니다 */
-@media print{#day,#go,#pdf,.tabs,#tip{display:none}body{background:#fff}.wrap,.col{display:block}.card{margin-bottom:12px;border:1px solid var(--line)}
+@media print{#day,#go,#pdf,#saved,.make,.tabs,#tip{display:none!important}body{background:#fff}.wrap,.col{display:block}.card{margin-bottom:12px;border:1px solid var(--line)}
   .panel[hidden]{display:block!important}.ptitle{display:block;margin-top:18px}p,h3,table,.tile,.rep,.box{break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
@@ -73,6 +78,7 @@ ol{padding-left:20px;font-size:13.5px;color:var(--sub)}li{margin:4px 0}
   <input type="date" id="day" aria-label="리포트 날짜">
   <button id="go">보기</button>
   <button id="pdf" title="인쇄 창에서 'PDF로 저장'을 고르세요">PDF 저장</button>
+  <div id="saved"></div>
   <div class="asof" id="asof"></div>
 </header>
 <main class="wrap" id="app"><div class="card msg">날짜를 고르고 '보기'를 눌러 주세요.</div></main>
@@ -169,7 +175,7 @@ function repRows(r) {
   if (far?.range90) rows.push([`${far.h}거래일 뒤 범위`, '필수', `${num(far.range90[0], 0)}~${num(far.range90[1], 0)}`, `10번 중 9번은 이 안 · 폭 ${num((far.range90[1] - far.range90[0]) / p.base_close * 100, 1)}%`]);
   if (near) rows.push(['오늘 가능성 높은 값', '필수', num(near.q50, 0), `어제 종가보다 ${signed(near.q50_pct)}% · 방향은 참고만`]);
   if (p.daily_move_pct != null) rows.push(['하루 흔들림', '필수', `±${num(p.daily_move_pct, 1)}%`, `크게 흔들리는 시기일 확률 ${num(p.p_high_pct, 0)}% · 100만 원이면 하루 ±${num(p.daily_move_pct * 1e4, 0)}원`]);
-  if (rec) rows.push(['예측 믿음도', '필수', `범위 적중 ${num(rec.in90_pct, 1)}%`, `지난 ${num(rec.n, 0)}거래일 중 90% 범위 안에 든 비율`]);
+  if (rec && near) rows.push(['예측 믿음도', '필수', `범위 적중 ${num(rec.in90_pct, 1)}%`, `지난 ${num(rec.n, 0)}거래일 중 90% 범위 안에 든 비율`]);
   const f = Object.fromEntries((r.flows || []).filter(x => x.market === 'KOSPI').map(x => [x.who, x.net_eok]));
   if (f['외국인'] != null) rows.push(['어제 자금 흐름', '심화', `외국인 ${jo(f['외국인'])}`, ['기관', '개인'].filter(w => f[w] != null).map(w => `${w} ${jo(f[w])}`).join(' · ')]);
   return rows.length ? rows.map(([a, tag, v, sub]) => `<div class="rep"><div><b>${a}</b><span class="tag ${tag === '필수' ? 'must' : ''}">${tag}</span><div class="small">${esc(sub)}</div></div><strong>${esc(v)}</strong></div>`).join('')
@@ -181,14 +187,15 @@ function render(r, c) {
   const idx = Object.fromEntries((r.sources || []).map((s, i) => [s.doc_id, i + 1]));
   const refs = ids => (ids || []).filter(d => idx[d]).map(d => `<span class="n">[${idx[d]}]</span>`).join('');
   const table = (head, rows) => rows.length ? `<table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(x => `<tr>${x.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</table>` : '';
-  const k = (r.korea || []).find(x => x.name === 'KOSPI'), chk = r.check || {}, p = r.prediction || {};
+  const k = (r.korea || []).find(x => x.name === 'KOSPI'), chk = r.check || {}, p = r.prediction || {}, made = !!r.one_line;  // made: AI 리포트가 있는 날짜
   const sp = Object.fromEntries((c?.charts || []).flatMap(ch => ch.series.map(s => [s.name, s.points.map(q => q[1])])));
   const tiles = [...(r.korea || []), ...(r.overnight || [])].map(t => `<div class="tile"><div class="nm" title="${esc(t.name)}">${esc(t.name)}</div><div class="v">${num(t.close)}</div><div class="c">${pct(t.change_pct)}${spark(sp[t.name])}</div></div>`).join('');
   const top = Math.max(...(r.sector_rank || []).map(s => Math.abs(s.change_pct)), 1);
   const rank = (r.sector_rank || []).map(s => `<div class="srow"><b>${esc(s.name)}</b><div class="sbar"><i style="width:${(Math.abs(s.change_pct) / top * 100).toFixed(0)}%;background:var(--${s.change_pct < 0 ? 'down' : 'up'})"></i></div><span>${pct(s.change_pct)}</span><span class="small">코스피 대비 ${signed(s.excess_pct)}%p</span></div>`).join('');
-  const panels = [
+  const flowTable = table(['누가 (KOSPI)', '어제 순매수(억)', '5일 합(억)'], (r.flows || []).filter(f => f.market === 'KOSPI').map(f => [esc(f.who), `<span class="${cls(f.net_eok)}">${num(f.net_eok, 0)}</span>`, num(f.net_5d_eok, 0)]));
+  const all = [
     ['오늘 리포트', `<h3>어제 한국 시장</h3><p>${esc(r.yesterday?.text)}${refs(r.yesterday?.sources)}</p>
-      ${table(['누가 (KOSPI)', '어제 순매수(억)', '5일 합(억)'], (r.flows || []).filter(f => f.market === 'KOSPI').map(f => [esc(f.who), `<span class="${cls(f.net_eok)}">${num(f.net_eok, 0)}</span>`, num(f.net_5d_eok, 0)]))}
+      ${flowTable}
       <h3>간밤 미국·글로벌</h3><p>${esc(r.us_impact?.text)}${refs(r.us_impact?.sources)}</p>
       ${(r.factors || []).length ? '<h3 style="margin-top:22px">오늘 볼 것</h3>' : ''}${(r.factors || []).map(f => `<p style="margin-top:10px"><b style="color:var(--ink)">${esc(f.title)}</b>${refs(f.sources)}<br>${esc(f.explanation)}</p>`).join('')}`],
     ['눈여겨볼 업종', `${rank ? `<div class="box" style="margin-bottom:14px"><div class="small">어제 업종 지수 등락</div>${rank}</div>` : ''}${(r.sectors || []).map(s => `<h3>${esc(s.name)}${refs(s.sources)}</h3><p>${esc(s.view)}</p>`).join('')}`],
@@ -198,16 +205,18 @@ function render(r, c) {
       <p class="small" style="margin-top:12px">자동 점검: ${(r.evidence?.checks || []).map(x => `${x.ok ? '✓' : '✗'} ${esc(x.name)} (${esc(x.detail)})`).join(' · ')}</p>
       <p class="small" style="margin-top:6px">자료 마감: ${Object.entries(r.cutoff || {}).map(([a, b]) => `${esc(a)} = ${esc(b)}`).join(' · ')}</p>`],
   ];
-  $('asof').textContent = `리포트 날짜 ${r.as_of} · ${r.base_date} 장 마감까지의 자료${r._saved ? ' · 저장본' : ''}`;
+  const panels = made ? all : [all[2], ['어제 자금 흐름', flowTable || '<p>이 날짜의 자금 흐름 값이 없습니다.</p>']];
+  $('asof').textContent = `리포트 날짜 ${r.as_of} · ${r.base_date} 장 마감까지의 자료${r._saved ? ' · 저장본' : made ? '' : ' · 숫자만'}`;
   $('app').innerHTML = `
     <div class="col">
       <section class="card">
         ${k ? `<div class="small" style="font-weight:700;color:var(--sub)">코스피 · ${md(k.date)} 종가</div><div class="price">${num(k.close)}<small class="${cls(k.change)}">${signed(k.change)} (${signed(k.change_pct)}%)</small></div>` : ''}
-        <div class="one">✨ ${esc(r.one_line)} <span class="tag ${chk.passed ? '' : 'bad'}">${chk.passed ? '점검 통과' : '점검 미통과'}</span></div>
+        <div class="one">${made ? `✨ ${esc(r.one_line)} <span class="tag ${chk.passed ? '' : 'bad'}">${chk.passed ? '점검 통과' : '점검 미통과'}</span>`
+          : '아직 리포트를 만들지 않은 날짜라 숫자와 그래프만 보여 드립니다.<button class="make" id="make">리포트 만들기</button><span class="small make">AI 요금이 듭니다 (1개 약 0.2달러, 추정) · 1분쯤 걸립니다</span>'}</div>
         ${fanChart(p, c)}
       </section>
       <section class="card"><h2>예측 대표 수치 <span class="small">${esc(p.index || 'KOSPI')} · 어제 장 마감 기준</span></h2>${repRows(r)}
-        ${p.model ? `<p class="small" style="margin-top:12px">모델: ${esc(p.model)}</p>` : ''}</section>
+        <p class="small" style="margin-top:12px">${p.horizons?.length ? `모델: ${esc(p.model)}` : '이 날짜는 아직 예측 모델 결과가 없습니다.'}</p></section>
     </div>
     <div class="col">
       <section class="card"><h2>시장 한눈에 <span class="small">작은 선 = 최근 20거래일 흐름</span></h2><div class="tiles">${tiles}</div></section>
@@ -218,8 +227,9 @@ function render(r, c) {
     </div>`;
 }
 
-// 탭 누르기
+// 탭 누르기, 리포트 만들기
 $('app').addEventListener('click', e => {
+  if (e.target.id === 'make') return load(true);
   const b = e.target.closest('[data-tab]');
   if (!b) return;
   document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x === b));
@@ -264,23 +274,33 @@ async function get(path, saved) {
   }
 }
 
-async function load() {
-  const day = $('day').value;
+// make = true 일 때만 서버가 새 리포트를 만듭니다 (AI 요금). 날짜를 고르는 것만으로는 만들지 않습니다
+let seq = 0;  // 만드는 동안 다른 날짜를 보면, 늦게 온 결과가 그 화면을 덮지 않게 함
+async function load(make = false) {
+  const day = $('day').value, my = ++seq;
   if (!day) return;
   history.replaceState(null, '', `?as_of=${day}${!API || API === 'http://127.0.0.1:8000' ? '' : '&api=' + encodeURIComponent(API)}`);
-  $('app').innerHTML = '<div class="card msg">리포트를 불러오는 중입니다. 처음 만드는 날짜는 1분쯤 걸립니다.</div>';
+  $('app').innerHTML = '<div class="card msg">' + (make ? 'AI가 리포트를 쓰는 중입니다. 1분쯤 걸립니다.' : '불러오는 중입니다.') + '</div>';
+  document.querySelectorAll('#saved button').forEach(b => b.setAttribute('aria-pressed', b.dataset.day === day));
   try {
     // 그래프 값은 없어도 리포트는 보여 줍니다
-    const [r, c] = await Promise.all([get(`/report?as_of=${day}`, `reports/${day}.json`), get(`/charts?as_of=${day}`, `reports/${day}.charts.json`).catch(() => null)]);
-    render(r, c);
+    const [r, c] = await Promise.all([get(`/report?as_of=${day}&make=${make}`, `reports/${day}.json`), get(`/charts?as_of=${day}`, `reports/${day}.charts.json`).catch(() => null)]);
+    if (my === seq) render(r, c);
   } catch (e) {
-    const hint = e instanceof TypeError ? (API ? `서버(${API})에 닿지 못했고, 이 날짜의 저장본도 없습니다.` : '이 날짜의 저장본이 없습니다.') : e.message;
+    if (my !== seq) return;
+    const hint = e instanceof TypeError ? (API ? `서버(${API})에 닿지 못했고, 이 날짜의 저장본도 없습니다.` : '이 주소에는 저장해 둔 날짜만 있습니다. 위에서 날짜를 골라 주세요.') : e.message;
+    $('asof').textContent = '';
     $('app').innerHTML = `<div class="card msg">리포트를 보여 줄 수 없습니다.<br>${esc(hint)}</div>`;
   }
 }
-$('go').onclick = load;
+$('go').onclick = () => load();
+$('saved').onclick = e => { if (e.target.dataset.day) { $('day').value = e.target.dataset.day; load(); } };
 $('pdf').onclick = () => { document.title = `AI 아침 시황 ${$('day').value}`; window.print(); };
 $('day').value = new URLSearchParams(location.search).get('as_of') || '2026-12-01';
+// 배포본(서버 없음)에서는 저장본이 있는 날짜를 단추로 보여 줍니다
+if (!API) fetch('reports/index.json').then(f => f.ok ? f.json() : []).catch(() => []).then(days => {
+  $('saved').innerHTML = days.map(d => `<button data-day="${esc(d)}" aria-pressed="${d === $('day').value}">${esc(d.slice(2).replaceAll('-', '.'))}</button>`).join('');
+});
 load();
 </script>
 </body>

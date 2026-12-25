@@ -33,6 +33,20 @@ def test_리포트와_저장():
     assert len(calls) == 1  # 두 번째는 저장된 것을 씀
 
 
+def test_만들지_않기를_고르면_요금_없이_저장본이나_숫자만(monkeypatch):
+    snap = {"base_date": "2026-12-07", "korea": [{"name": "KOSPI"}], "flows": [], "macro": [], "overnight": [], "filings": None}
+    monkeypatch.setattr(main, "build_snapshot", lambda d: snap)
+    monkeypatch.setattr(main, "predict", lambda base, index: {"base_date": base.isoformat()})
+    monkeypatch.setattr(main, "track_record", lambda base: None)
+    ask = lambda: client.get("/report", params={"as_of": "2026-12-08", "make": "false"}).json()
+    body = ask()
+    assert body["format"] == "numbers" and body["korea"] and "one_line" not in body
+    assert body["prediction"] == {"base_date": "2026-12-07"}  # 예측도 어제(기준일) 것
+    assert not calls and not saved
+    saved[date(2026, 12, 8)] = {"one_line": "저장된 리포트"}
+    assert ask() == {"one_line": "저장된 리포트"} and not calls
+
+
 def test_검수_실패한_리포트는_저장하지_않음():
     client.get("/report", params={"as_of": "2026-12-09"})
     client.get("/report", params={"as_of": "2026-12-09"})
