@@ -1,0 +1,72 @@
+{
+  "schema_version": "v1.1",
+  "updated_at": "2026-12-18",
+  "index_target": "KOSPI",
+  "cutoff_rule": {
+    "description": "장 전 기준(09:00 KST). 건수·집계(cnt_rpt_*, cnt_tp_*, cnt_dart_*)는 증권사별 시차 분열을 없애기 위해 전부 일괄 next_trading_day(순수 T-1). PDF 직접 추출(tbl_*, llm_*, ibks_daily)은 resolve_timing()을 동일하게 적용하며, 월요일 리포트는 직전 거래일(금) 15:00 이후 작성분까지 허용.",
+    "cutoff_time_kst": "09:00:00+09:00",
+    "counts_policy": "uniform_next_trading_day_t_minus_1",
+    "unknown_time_policy": "next_trading_day_all_series_uniform"
+  },
+  "missing_policy": {
+    "description": "결측을 0으로 채우지 않는다. 연속값/평균/표준편차는 null, 관측 여부 _ok는 0/1, 건수(n_docs, cnt_*)는 실제 0건일 때 0. stale 또는 항등식 실패 블록은 값을 null 처리하고 _ok=0으로 차단한다.",
+    "numeric_missing": null,
+    "flag_missing": 0
+  },
+  "text_sources": {
+    "daily_whitelist": [
+      {"source_id": "sk_wakeup", "broker": "SK증권", "pattern": "아침에\\s*슼|wake\\s*up"},
+      {"source_id": "ibk_start", "broker": "IBK투자증권", "pattern": "start\\s*with\\s*ibks"},
+      {"source_id": "ibk_morning", "broker": "IBK투자증권", "pattern": "ibks?\\s*morning\\s*brief"},
+      {"source_id": "daishin_mm", "broker": "대신증권", "pattern": "morning\\s*meeting", "section_mode": "strategy_only"}
+    ],
+    "extra_categories_kr_only": ["경제", "파생"],
+    "excluded_from_text_judge": [
+      {"source_id": "yuanta_dmv", "pattern": "daily\\s*market\\s*view", "reason": "추천종목 반복 — 표 숫자 전용"},
+      {"source_id": "woori_forex", "pattern": "forex\\s*live", "reason": "환율 범위 표 숫자 전용"},
+      {"source_id": "sangsangin_macro", "pattern": "macro\\s*daily", "reason": "7~9월 공백"},
+      {"source_id": "sk_recap", "pattern": "daily\\s*recap", "reason": "이미지 표 위주"},
+      {"source_id": "sk_carbon", "pattern": "carbon\\s*daily", "reason": "탄소배출권 전용"},
+      {"source_id": "eps_live", "pattern": "eps\\s*live", "reason": "정량 표 모음 — 문장 판단 제외"},
+      {"source_id": "foreign_credit_equity", "pattern": "하이일드|중국\\s*주식|해외\\s*주식|미국\\s*주식|신흥국\\s*외환", "reason": "해외·크레딧 전용 — KOSPI 오염 방지"}
+    ]
+  },
+  "rubric": {
+    "version": "v1.1",
+    "lead_sector_rule": "코드가 시가총액 1위 업종을 동적 지정 (2026 기준: 반도체)",
+    "fields": [
+      {"id": "risk", "layer": "volatility", "scale": [0, 1, 2, 3], "scope": "all_docs", "meaning": "하방 위험·경계 강도 (전망/요약 분리 집계)"},
+      {"id": "uncertainty", "layer": "volatility", "scale": [0, 1, 2, 3], "scope": "all_docs", "meaning": "불확실성·변동성 확대 인식 (전망/요약 분리 집계)"},
+      {"id": "outlook", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "outlook_docs_only", "plus_one": "리포트가 명시한 국내(KOSPI) 시장 상승/긍정 전망"},
+      {"id": "policy_kr", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "outlook_docs_only", "plus_one": "한국은행·국내 금리 매파/상승 압력"},
+      {"id": "policy_us", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "outlook_docs_only", "plus_one": "미국 연준(Fed)·미 국채금리 매파/상승 압력"},
+      {"id": "earn_mkt", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "outlook_docs_only", "plus_one": "국내 시장 전체 기업 이익 전망 개선"},
+      {"id": "earn_lead", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "outlook_docs_only", "plus_one": "국내 주도 업종(시총 1위) 업황 개선"},
+      {"id": "flow_foreign", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "outlook_docs_only", "plus_one": "국내 증시 외국인 자금 유입/순매수 전망"},
+      {"id": "fx_krw", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "outlook_docs_only", "plus_one": "원화 강세(원/달러 하락) 전망"},
+      {"id": "macro_kr", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "outlook_docs_only", "plus_one": "한국 실물경기·수출·내수 개선 전망"},
+      {"id": "is_recap", "layer": "control", "scale": [0, 1], "scope": "all_docs", "meaning": "전일 장 요약 위주 여부 (1이면 방향 집계 제외)"}
+    ]
+  },
+  "head_slim_features": [
+    "date",
+    "cutoff_ts",
+    "head_deposit_chg_pct",
+    "head_credit_to_deposit",
+    "head_misu_to_deposit",
+    "head_prog_net_total",
+    "head_fut_foreign",
+    "head_basis_pct",
+    "head_kospi_per26",
+    "head_fx_width_pct",
+    "head_rpt_total_t1",
+    "head_dart_y_total_t1",
+    "head_bok_proximity",
+    "head_fomc_d0_post",
+    "head_llm_risk_outlook",
+    "head_llm_uncert_outlook",
+    "head_llm_risk_recap",
+    "head_llm_dir_composite",
+    "head_llm_n_outlook"
+  ]
+}

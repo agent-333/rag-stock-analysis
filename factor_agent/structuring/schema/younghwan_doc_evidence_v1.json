@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "younghwan_doc_evidence_v1.json",
+  "title": "KOSPI Unstructured Document-Level Evidence Record (v1.0)",
+  "description": "1 line in doc_evidence.jsonl = 1 document x 1 extracted element for PostgreSQL (rag_stock) & market report citation tags.",
+  "type": "object",
+  "required": [
+    "doc_id",
+    "doc_date",
+    "broker",
+    "series",
+    "pdf_path",
+    "element",
+    "version",
+    "date",
+    "value",
+    "mentioned",
+    "evidence",
+    "evidence_checked",
+    "calls",
+    "status"
+  ],
+  "properties": {
+    "doc_id": {
+      "type": "string",
+      "description": "Hankyung report_idx (join key with rag_stock.documents)"
+    },
+    "doc_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Report publication date (YYYY-MM-DD)"
+    },
+    "broker": {
+      "type": "string",
+      "description": "Brokerage or institution name"
+    },
+    "series": {
+      "type": "string",
+      "enum": [
+        "sk_wakeup",
+        "ibk_start",
+        "ibk_morning",
+        "daishin_mm",
+        "cat_경제",
+        "cat_파생",
+        "woori_forex",
+        "ibks_daily",
+        "yuanta_dmv"
+      ]
+    },
+    "pdf_path": {
+      "type": "string",
+      "description": "Relative path under shared Google Drive folder"
+    },
+    "element": {
+      "type": "string",
+      "enum": [
+        "llm_risk",
+        "llm_uncertainty",
+        "llm_outlook",
+        "llm_policy_rate",
+        "llm_earn_mkt",
+        "llm_earn_lead",
+        "llm_flow_fx",
+        "llm_macro",
+        "tbl_deposit",
+        "tbl_credit_kospi",
+        "tbl_fut_foreign",
+        "tbl_basis",
+        "tbl_kospi_eps26",
+        "tbl_fx_range"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "const": "v1.0"
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "description": "KRX trading session date usable strictly before 09:00 KST cutoff"
+    },
+    "value": {
+      "type": ["number", "null"],
+      "description": "Extracted numeric value or LLM score (0..3 for risk/uncertainty, -1..+1 step 0.5 or null for direction)"
+    },
+    "mentioned": {
+      "type": "integer",
+      "enum": [0, 1]
+    },
+    "evidence": {
+      "type": ["string", "null"],
+      "maxLength": 80,
+      "description": "Verbatim <=30-char quote from source text (LLM) or page/table locator (PDF table)"
+    },
+    "evidence_checked": {
+      "type": "integer",
+      "enum": [0, 1],
+      "description": "1 = verified verbatim substring in extracted source text; cite only when 1"
+    },
+    "calls": {
+      "type": "array",
+      "items": { "type": ["number", "null"] },
+      "description": "Individual LLM run scores (e.g. 3 runs for validation); empty array for deterministic table numbers"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "no_doc", "parse_fail", "stale", "hold"]
+    }
+  },
+  "additionalProperties": false
+}
