@@ -1,0 +1,8 @@
+# 자료·결과물·환경은 올리지 않습니다 (자료는 R2/공유 드라이브에 둡니다)
+.env
+.venv/
+/data/
+/outputs/
+__pycache__/
+.pytest_cache/
+.ruff_cache/

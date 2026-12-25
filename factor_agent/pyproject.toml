@@ -1,0 +1,33 @@
+[project]
+name = "factor-agent"
+version = "0.1.0"
+description = "비정형 문서와 공시 수치를 지수별 요인 점수로 바꾸는 LangGraph 노드 (RAG와 예측 모델 사이)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "langgraph",
+  "langchain-anthropic",
+  "pydantic",
+  "duckdb",
+  "pandas",
+  "pdfplumber",
+  "beautifulsoup4",
+  "lxml",
+]
+
+[dependency-groups]
+db = ["psycopg[binary]", "pgvector", "langgraph-checkpoint-postgres"]
+drive-api = ["google-api-python-client", "google-auth"]
+retrieval = ["kiwipiepy", "nltk", "rank-bm25"]
+embed = ["sentence-transformers"]
+forecast = ["scikit-learn", "lightgbm"]
+dev = ["pytest", "ruff"]
+
+[tool.uv]
+package = false
+default-groups = ["dev"]
+environments = ["sys_platform == 'win32'"]
+
+[tool.pytest.ini_options]
+# 묶음(pipeline, pipeline_nasdaq, pipeline_fin, fin)을 폴더 이름 그대로 불러 쓰도록 두 폴더를 찾는 경로에 넣음
+pythonpath = ["structuring", "fin_agent"]
+testpaths = ["tests"]

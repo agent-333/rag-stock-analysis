@@ -22,6 +22,7 @@
 rag-stock-analysis/
 ├── backend/    # FastAPI 서버, 에이전트, RAG 파이프라인
 ├── frontend/   # 웹 화면 (리포트 조회)
+├── factor_agent/  # 자료 수집·정형화, 재무 에이전트 (예측 모델 입력용 일별 숫자) → factor_agent/README.md
 └── docs/       # 기획, 설계 문서
 ```
 

@@ -1,0 +1,135 @@
+{
+  "schema_version": "v1.1",
+  "updated_at": "2026-12-19",
+  "index_target": "NASDAQ",
+  "cutoff_rule": {
+    "description": "Pre-market 09:00:00 ET (America/New_York, DST-aware). All deterministic counts (cnt_sec_8k_*, cnt_tavily_total_t1, cnt_fh_*) AND Tavily LLM documents roll uniformly to next_trading_day(et_date) (pure T-1) so post-hoc intraday/post-close liveblog edits on Tavily URLs can never leak into pre-market sessions.",
+    "cutoff_time_et": "09:00:00",
+    "timezone": "America/New_York",
+    "counts_policy": "uniform_next_trading_day_t_minus_1",
+    "tavily_policy": "uniform_next_trading_day_t_minus_1_anti_liveblog_leakage",
+    "unknown_time_policy": "next_trading_day_all_series_uniform"
+  },
+  "missing_policy": {
+    "description": "Never zero-fill missing values. Continuous values/means/ratios are null, observation flags (_ok) are 0/1, counts are 0 only when the source is active on that date and observed 0 events (otherwise null with _ok=0). Parquet exports explicitly cast all columns to float64/Int64/string.",
+    "numeric_missing": null,
+    "flag_missing": 0
+  },
+  "coverage_tiers": {
+    "tier_a_3y": {
+      "valid_from": "2023-12-10",
+      "valid_to": "2026-12-09",
+      "trading_days": 752,
+      "head_eligible": true,
+      "blocks": ["cal_*", "cnt_sec_8k_*"],
+      "description": "3-year continuous deterministic calendar + SEC EDGAR submissions.zip (Nasdaq 3,443 CIKs)"
+    },
+    "tier_b_2026": {
+      "valid_from": "2026-01-02",
+      "valid_to": "2026-12-09",
+      "trading_days": 236,
+      "head_eligible": true,
+      "head_table": "daily_nasdaq_head_2026",
+      "blocks": ["cnt_tavily_total_t1", "llm_*"],
+      "description": "Full-year 2026 Tavily-only LLM rubric scores (0 zero-doc days across all 236 sessions, zero Oct-1 cliff)"
+    },
+    "tier_c_2026_q1q3": {
+      "valid_from": "2026-01-02",
+      "valid_to": "2026-09-30",
+      "trading_days": 187,
+      "head_eligible": false,
+      "blocks": ["cnt_fh_*", "lex_fh_*"],
+      "description": "Audit-only deterministic Finnhub news volume, PT/rating revision regex, and English uncertainty lexicon (excluded from Head due to Oct-1 source termination)"
+    }
+  },
+  "text_sources": {
+    "llm_primary": {
+      "source": "tavily",
+      "included_queries": [
+        "fomc",
+        "us_cpi",
+        "us_jobs",
+        "treasury",
+        "us_equity",
+        "ai_chips",
+        "memory",
+        "export_ctrl",
+        "tariffs"
+      ],
+      "daily_cap_k": 15,
+      "cap_strategy": "query_stratified_round_robin_by_publisher_tier_and_score",
+      "max_llm_chars": 8000,
+      "min_clean_chars": 400,
+      "dedup_rules": [
+        "exact_url",
+        "normalized_core_title_within_72h",
+        "word_5gram_jaccard_0.65_within_48h"
+      ]
+    },
+    "excluded_from_llm": [
+      {"source_id": "tavily_dollar_won", "reason": "Korea KRW/USD FX query — non-NASDAQ contamination"},
+      {"source_id": "tavily_korea_only_tariffs", "reason": "Bilateral South Korea-only tariff articles without US-broad/China/tech scope"},
+      {"source_id": "tavily_social_video", "reason": "youtube.com, facebook.com, instagram.com, x.com, reddit.com, tiktok.com"},
+      {"source_id": "tavily_paywall_junk", "reason": "Paywall stubs, 404s, quote/product pages, evergreen explainers, archival PDF/CRS primers, non-US macro, gaming clickbait"},
+      {"source_id": "finnhub_news", "reason": "Headline+141-char summary only, high aggregator clickbait & ingestion lag, ends 2026-09-30 — deterministic Tier C only"},
+      {"source_id": "sec_8k_ex99_html", "reason": "Option A confirmed: EX-99 HTML ends 2026-09-30; SEC 8-K captured continuously across 3 years via submissions.zip"}
+    ]
+  },
+  "rubric": {
+    "version": "v1.1-nasdaq",
+    "evidence_rule": {
+      "min_chars": 25,
+      "max_chars": 120,
+      "doc_evidence_max_length": 160,
+      "sign_preserving_unicode_norm": true
+    },
+    "fields": [
+      {"id": "risk", "layer": "volatility", "scale": [0, 1, 2, 3], "scope": "all_docs", "meaning": "Downside risk / tail-risk warning intensity (separated by outlook vs recap)"},
+      {"id": "uncertainty", "layer": "volatility", "scale": [0, 1, 2, 3], "scope": "all_docs", "meaning": "Explicit ambiguity, policy/geopolitical fog, or widened volatility (calming = 0)"},
+      {"id": "is_recap", "layer": "control", "scale": [0, 1], "scope": "all_docs", "meaning": "1 = pure past/intraday price/yield recap or evergreen explainer only; 0 = forward outlook OR primary newly released macro/Fed/policy/earnings event"},
+      {"id": "outlook_ndx", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "is_recap_0_only", "plus_one": "Explicit forward bullish outlook for US broad / NASDAQ / tech equities"},
+      {"id": "fed_policy", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "is_recap_0_only", "plus_one": "Federal Reserve hawkish stance / rate hike / higher-for-longer pressure"},
+      {"id": "inflation_us", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "is_recap_0_only", "plus_one": "US inflation / CPI / PCE / PPI / energy / wage price pressure hotter or stickier than expected"},
+      {"id": "macro_us", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "is_recap_0_only", "plus_one": "US real economic activity, payrolls, GDP, or consumer demand expanding / beating expectations"},
+      {"id": "bigtech_earn", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "is_recap_0_only", "plus_one": "US mega-cap / NASDAQ tech & semiconductor financial results or guidance beating / raising"},
+      {"id": "ai_capex", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "is_recap_0_only", "plus_one": "AI compute, datacenter CapEx, GPU/HBM/DRAM demand expansion or supply shortage"},
+      {"id": "tariff_reg", "layer": "direction", "scale": [-1, -0.5, 0, 0.5, 1, null], "scope": "is_recap_0_only", "plus_one": "US-broad tariffs, US-China semiconductor export controls, or BigTech antitrust/regulatory tightening"}
+    ]
+  },
+  "head_slim_features_3y": [
+    "date",
+    "cutoff_ts",
+    "head_sec_8k_earn_log_t1",
+    "head_sec_8k_earn_ah_share",
+    "head_sec_8k_leaders_t1",
+    "head_sec_8k_shock_t1",
+    "head_fomc_proximity",
+    "head_fomc_d1_post",
+    "head_cpi_proximity",
+    "head_nfp_proximity",
+    "head_macro_d0_post",
+    "head_opex_d0"
+  ],
+  "head_slim_features_2026": [
+    "date",
+    "cutoff_ts",
+    "head_sec_8k_earn_log_t1",
+    "head_sec_8k_earn_ah_share",
+    "head_sec_8k_leaders_t1",
+    "head_sec_8k_shock_t1",
+    "head_fomc_proximity",
+    "head_fomc_d1_post",
+    "head_cpi_proximity",
+    "head_nfp_proximity",
+    "head_macro_d0_post",
+    "head_opex_d0",
+    "head_tavily_total_log_t1",
+    "head_llm_risk_outlook",
+    "head_llm_uncert_outlook",
+    "head_llm_risk_recap",
+    "head_llm_dir_composite",
+    "head_llm_fed_policy",
+    "head_llm_ai_capex",
+    "head_llm_n_outlook"
+  ]
+}
