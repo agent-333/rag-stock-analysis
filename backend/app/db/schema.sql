@@ -126,17 +126,23 @@ returns table (
 language sql stable
 set search_path = public, extensions
 as $$
-with q as (
-  -- 질문 단어들을 OR로 묶음 (단어 하나만 맞아도 후보)
-  select to_tsquery('simple', coalesce(string_agg(quote_literal(lex), ' | '), '')) as tsq
-  from unnest(tsvector_to_array(to_tsvector('simple', query_text))) as lex
+with terms as (
+  -- 질문 단어마다 드문 단어일수록 큰 점수(IDF)를 줌. 이게 없으면 '코스피'가 여러 번 나오는 ETF 목록 표가 1등이 됨
+  select to_tsquery('simple', quote_literal(lex)) as tq,
+         ln(1 + (tot.n - df.n + 0.5) / (df.n + 0.5)) as idf
+  from unnest(tsvector_to_array(to_tsvector('simple', query_text))) as lex,
+       lateral (select count(*) as n from chunks c where c.fts @@ to_tsquery('simple', quote_literal(lex))) df,
+       (select count(*) as n from chunks) tot
+  where df.n > 0
 ),
 full_text as (
-  select c.id, row_number() over (order by ts_rank_cd(c.fts, q.tsq) desc) as rank_ix
-  from chunks c, q
-  where c.fts @@ q.tsq
-    and c.published_at <= as_of
+  -- 조각에 들어 있는 질문 단어들의 점수 합. 같은 점수면 최근 문서 먼저
+  select c.id, row_number() over (order by sum(t.idf) desc, c.published_at desc, c.id) as rank_ix
+  from terms t
+  join chunks c on c.fts @@ t.tq
+  where c.published_at <= as_of
     and (categories is null or c.category = any(categories))
+  group by c.id, c.published_at
   order by rank_ix
   limit least(match_count, 30) * 2
 ),

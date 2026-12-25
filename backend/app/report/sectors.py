@@ -91,12 +91,12 @@ def sector_queries(rows: list[dict]) -> list[str]:
     return [" ".join(SECTORS[r["name"]][1][:3]) + " 업종 전망" for r in rows]
 
 
-def fact_sentence(r: dict) -> str:
-    """업종 첫 문장 (숫자는 코드가 넣음)."""
+def fact_sentence(r: dict, day: str = "어제") -> str:
+    """업종 첫 문장 (숫자는 코드가 넣음). day: 쉬는 날이 끼면 '지난 거래일'."""
     c, x = r["change_pct"], r["excess_pct"]
     move = "그대로였고" if c == 0 else f"{abs(c):.2f}% {'올랐고' if c > 0 else '내렸고'}"
     gap = "같았다" if x == 0 else f"{abs(x):.2f}%p {'높았다' if x > 0 else '낮았다'}"
-    return f"어제 {r['name']} 업종 지수는 {move}, 등락률이 코스피{'와' if x == 0 else '보다'} {gap}."
+    return f"{day} {r['name']} 업종 지수는 {move}, 등락률이 코스피{'와' if x == 0 else '보다'} {gap}."
 
 
 if __name__ == "__main__":

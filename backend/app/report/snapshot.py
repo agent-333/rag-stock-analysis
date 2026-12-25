@@ -39,7 +39,8 @@ INDICES = {**KOREA, **OVERNIGHT}
 FALLBACK = {KOREA["KOSPI"]: ("krx:KOSPI:코스피:close", "yf:^KS11:close"),
             KOREA["KOSDAQ"]: ("krx:KOSDAQ:코스닥:close", "yf:^KQ11:close"),
             # 미국 지수는 FRED 공식 값으로 (2025~ 겹치는 485일: S&P 모두 같음, 나스닥 6일만 0.1 이내 차이)
-            OVERNIGHT["S&P500"]: ("fred:SP500",), OVERNIGHT["NASDAQ"]: ("fred:NASDAQ",)}
+            OVERNIGHT["S&P500"]: ("fred:SP500",), OVERNIGHT["NASDAQ"]: ("fred:NASDAQ",),
+            OVERNIGHT["VIX"]: ("yf:^VIX:close",)}  # FRED 는 하루이틀 늦음. 금리·유가는 Yahoo 가 다른 지표라 섞지 않음
 
 
 def _with_fallback(keys: list[str]) -> list[str]:

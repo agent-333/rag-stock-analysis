@@ -90,6 +90,9 @@ def _client() -> anthropic.Anthropic:
 
 
 def _system(report_date: str, base_date: str) -> str:
+    base, gap = date.fromisoformat(base_date), (date.fromisoformat(report_date) - date.fromisoformat(base_date)).days
+    rest = "" if gap == 1 else f"""
+12. 어제({base_date})와 {report_date} 사이에 쉬는 날이 있다. 글에서는 '어제' 대신 '지난 거래일({base.month}/{base.day})', '간밤 미국 장' 대신 '지난 미국 장'이라고 쓴다."""
     return f"""너는 한국 증시 '장 시작 전 아침 전망 리포트'를 쓰는 애널리스트다.
 지금은 {report_date} 아침 8시, 한국 장이 열리기 전이다. 어제({base_date}) 한국 장 마감과 간밤 미국 장 마감까지만 알고, 그 뒤 일은 모른다.
 규칙:
@@ -117,7 +120,7 @@ def _system(report_date: str, base_date: str) -> str:
     '어느 범위에서 움직일 수 있다'로 쓴다. 모델은 어제 장 마감 기준이라 간밤 미국 장이 빠져 있으니 미국 영향과 함께 보라고 쓴다.
     모델 예측이 기준선(baseline)이면 범위를 지어내지 않는다.
 11. [오늘 볼 업종]이 있으면 sectors 는 그 업종만, name 을 글자 그대로 쓴다. 업종 등락 숫자는 코드가 따로 적으니
-    view 에는 참고 문서에 나온 이유나 볼 점만 쓴다. 그 업종을 다룬 문서가 없으면 그 업종은 빼고, 다른 업종 문서를 억지로 붙이지 않는다."""
+    view 에는 참고 문서에 나온 이유나 볼 점만 쓴다. 그 업종을 다룬 문서가 없으면 그 업종은 빼고, 다른 업종 문서를 억지로 붙이지 않는다.{rest}"""
 
 
 class NoAnswer(RuntimeError):
@@ -282,14 +285,17 @@ def cited_ids(body: dict) -> set[str]:
 
 def finalize_node(s: State) -> State:
     d, snap, docs = s["draft"], s["snapshot"], {x["doc_id"]: x for x in s["docs"]}
+    now = datetime.now(KST)
+    early = f"{now:%Y-%m-%d %H:%M}" if now < news_window(_base(s), s["report_date"])[1] else None  # 아침 8시 전에 만든 미리보기
     report = {
         "format": "morning",
         "as_of": snap["report_date"],  # 리포트 날짜 (그날 아침 장 전)
         "base_date": snap["base_date"],  # 어제 = 숫자·문서 마감일
+        **({"preview": early} if early else {}),
         "cutoff": {"한국": f"{snap['base_date']} 장 마감까지",
                    "미국·글로벌": f"{snap['report_date']} 아침 전에 끝난 간밤 장까지 (당일 아시아 장 제외)",
                    "문서": f"{snap['base_date']}까지 나온 리포트",
-                   "뉴스": f"{snap['report_date']} 아침 8시까지 나온 기사 (제목·요약)"},
+                   "뉴스": f"{early}까지 모은 기사 (제목·요약)" if early else f"{snap['report_date']} 아침 8시까지 나온 기사 (제목·요약)"},
         "one_line": d["one_line"],                                            # 1 한 줄 요약 (AI)
         "korea": snap["korea"], "flows": snap["flows"], "macro": snap["macro"], "filings": snap["filings"],  # 2 어제 한국 장 표 (코드)
         "yesterday": d["yesterday"],                                          # 3 어제 장 해설 (AI)

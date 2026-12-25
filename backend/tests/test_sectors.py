@@ -44,6 +44,7 @@ def test_글_하나는_한_번만_셈():
 def test_업종_첫_문장():
     assert fact_sentence(ROWS[0]) == "어제 보험 업종 지수는 3.46% 내렸고, 등락률이 코스피보다 5.10%p 낮았다."
     assert fact_sentence({"name": "건설", "change_pct": 0, "excess_pct": 0}) == "어제 건설 업종 지수는 그대로였고, 등락률이 코스피와 같았다."
+    assert fact_sentence(ROWS[0], "지난 거래일").startswith("지난 거래일 보험 업종 지수는")
 
 
 def test_고른_순서대로_쓰고_출처_없는_AI_글은_버림():

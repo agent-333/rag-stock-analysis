@@ -211,8 +211,11 @@ def predict(as_of: date, index: str) -> dict:
 |---|---|
 | `GET /health` | 서버가 켜져 있는지 확인 |
 | `GET /report?as_of=YYYY-MM-DD` | 기준일 리포트 JSON (5절 모양). 처음 요청은 30초 안팎, 같은 날짜 재요청은 저장된 결과를 바로 돌려줌 |
+| `GET /report?as_of=…&make=false` | 새로 만들지 않음: 저장된 리포트가 있으면 그것을, 없으면 숫자 칸만 돌려줌 (`one_line` 없음, Claude 안 씀). 화면이 날짜를 고를 때 씀 |
+| 다음 평일 날짜를 넣으면 | **미리보기**: 아침 8시 전까지는 `preview` 에 만든 시각이 붙고 DB 에 저장하지 않음. 평일은 저녁 7시부터, 주말은 언제나 됨. 그보다 뒤 날짜는 400 |
+| `GET /charts?as_of=YYYY-MM-DD` | 화면 그래프 값: 최근 20거래일 변화 7종과 KOSPI 종가 (DB 계산, Claude 안 씀) |
 
-- 오류: 미래 날짜 400, 데이터 없는 날짜 404, 날짜 형식 오류 422, Claude 호출 실패 502
+- 오류: 다음 평일보다 뒤 날짜 400, 데이터 없는 날짜 404, 날짜 형식 오류 422, Claude 호출 실패 502
 - 실행: `cd backend && .venv/bin/uvicorn app.main:app --reload` → 브라우저에서 `http://127.0.0.1:8000/docs`
 - 만든 리포트는 DB `reports` 테이블에 저장해 다시 씁니다. 검수를 통과한 것만 저장하고, 오늘 날짜는 장중에 숫자가 바뀔 수 있어 저장하지 않습니다.
 - CORS: `.env`의 `FRONTEND_ORIGINS`(쉼표로 여러 개)에 적힌 화면 주소만 API를 부를 수 있습니다. 비워 두면 `http://localhost:3000`.
@@ -222,7 +225,7 @@ def predict(as_of: date, index: str) -> dict:
 ```
 backend/
 ├── app/
-│   ├── main.py            # FastAPI 시작점 (/report, /health)
+│   ├── main.py            # FastAPI 시작점 (/report, /charts, /health)
 │   ├── config.py          # .env 읽기
 │   ├── db/
 │   │   ├── schema.sql     # 테이블·검색 함수

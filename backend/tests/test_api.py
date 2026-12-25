@@ -1,5 +1,5 @@
 """Claude·DB를 부르지 않도록 가짜 함수로 바꿔서 API 규칙만 시험합니다."""
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,6 +20,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(main, "generate_report",
                         lambda d: calls.append(d) or {"as_of": d.isoformat(), "check": {"passed": d.day != 9}})
     monkeypatch.setattr(main, "load_report", saved.get)
+    monkeypatch.setattr(main, "build_charts", lambda d: {"base_date": d, "charts": []})
     monkeypatch.setattr(main, "save_report", saved.__setitem__)
 
 
@@ -30,6 +31,20 @@ def test_리포트와_저장():
     assert client.get("/report", params={"as_of": "2026-12-08"}).json()["as_of"] == "2026-12-08"
     client.get("/report", params={"as_of": "2026-12-08"})
     assert len(calls) == 1  # 두 번째는 저장된 것을 씀
+
+
+def test_만들지_않기를_고르면_요금_없이_저장본이나_숫자만(monkeypatch):
+    snap = {"base_date": "2026-12-07", "korea": [{"name": "KOSPI"}], "flows": [], "macro": [], "overnight": [], "filings": None}
+    monkeypatch.setattr(main, "build_snapshot", lambda d: snap)
+    monkeypatch.setattr(main, "predict", lambda base, index: {"base_date": base.isoformat()})
+    monkeypatch.setattr(main, "track_record", lambda base: None)
+    ask = lambda: client.get("/report", params={"as_of": "2026-12-08", "make": "false"}).json()
+    body = ask()
+    assert body["format"] == "numbers" and body["korea"] and "one_line" not in body
+    assert body["prediction"] == {"base_date": "2026-12-07"}  # 예측도 어제(기준일) 것
+    assert not calls and not saved
+    saved[date(2026, 12, 8)] = {"one_line": "저장된 리포트"}
+    assert ask() == {"one_line": "저장된 리포트"} and not calls
 
 
 def test_검수_실패한_리포트는_저장하지_않음():
@@ -45,6 +60,21 @@ def test_화면_주소에서_부를_수_있음():
 
 def test_미래_날짜는_거절():
     assert client.get("/report", params={"as_of": "2999-01-01"}).status_code == 400
+
+
+@pytest.mark.parametrize("now, as_of, code", [
+    ("2026-12-25 22:00", "2026-12-28", 200),  # 금요일(성탄절) 밤 → 월요일
+    ("2026-12-27 10:00", "2026-12-28", 200),  # 주말에는 낮에도 됨
+    ("2026-12-28 20:00", "2026-12-29", 200),
+    ("2026-12-28 14:00", "2026-12-29", 400),  # 오늘 장이 아직 안 끝남
+    ("2026-12-25 22:00", "2026-12-29", 400),  # 하루 더 뒤
+    ("2026-12-28 20:00", "2026-12-30", 400),
+])
+def test_다음_평일은_미리_볼_수_있고_저장하지_않음(monkeypatch, now, as_of, code):
+    monkeypatch.setattr(main, "_now", lambda: datetime.fromisoformat(now))
+    monkeypatch.setattr(main, "build_snapshot", lambda d: {"korea": [{"name": "KOSPI"}], "base_date": "2026-12-24" if d.day == 28 else "2026-12-28"})
+    assert client.get("/report", params={"as_of": as_of}).status_code == code
+    assert bool(calls) == (code == 200) and not saved
 
 
 def test_데이터_없는_날짜():
@@ -79,3 +109,9 @@ def test_날짜_형식_오류():
 
 def test_health():
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_그래프_값은_리포트와_같은_날짜_규칙():
+    assert client.get("/charts", params={"as_of": "2026-12-08"}).json() == {"base_date": "2026-12-08", "charts": []}
+    assert client.get("/charts", params={"as_of": "2026-12-05"}).status_code == 400  # 토요일
+    assert not calls  # 그래프는 리포트를 만들지 않음 (Claude 요금 없음)
