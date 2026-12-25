@@ -1,12 +1,15 @@
 """KRX 원본 데이터 7종을 살펴보고(EDA), 결과를 한 장짜리 웹 페이지로 만듭니다.
 
-- 입력: processed/kospi_daily_2016_2026.csv (없으면 원본에서 다시 만듭니다)
-- 출력: docs/eda/krx_eda.html (화면 모양은 레포의 DESIGN.md 를 따릅니다)
+- 입력: raw/krx/ (KRX Open API), raw/krx_web/ (KRX 정보데이터시스템 JSON)
+- 출력 1: processed/kospi_daily_2016_2026.csv  KOSPI 하루 단위 표 (예측 모델·export_forecast.py 가 읽음)
+         파일이 없으면 원본에서 만들어 저장하고, 있으면 그대로 읽습니다. 원본 자료가 늘었으면 --rebuild 로 다시 만듭니다.
+- 출력 2: docs/eda/krx_eda.html (화면 모양은 레포의 DESIGN.md 를 따릅니다. 틀은 eda_krx7_template.html)
 
-실행: python backend/eda_krx7.py
+실행: python backend/eda_krx7.py [--rebuild] [--table-only]
 """
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
@@ -17,7 +20,7 @@ from data_paths import BACKEND_DIR, PROCESSED_DIR
 from market_features import (FEATURES, INVESTOR_COLS, KRX_WEB_DIR, add_features, build_daily_table, read_krx_csv,
                              read_web_json, to_num)
 
-START, END = "20160101", "20261130"
+START, END = "20160101", "20261211"  # 분석 자료의 끝 (2026-12-11 까지 포함)
 DAILY_CSV = PROCESSED_DIR / "kospi_daily_2016_2026.csv"
 EARNINGS_JSON = PROCESSED_DIR / "dart_earnings.json"  # dart_earnings.py 가 만듭니다
 OUT_HTML = BACKEND_DIR.parent / "docs" / "eda" / "krx_eda.html"
@@ -35,11 +38,22 @@ SOURCES = [
 ]
 
 
-def load_daily() -> pd.DataFrame:
-    """하루 단위 표를 읽습니다. 저장된 파일이 없으면 원본에서 만듭니다."""
-    if DAILY_CSV.exists():
+def save_daily() -> pd.DataFrame:
+    """원본에서 KOSPI 하루 단위 표를 만들어 DAILY_CSV 에 저장하고 돌려줍니다."""
+    d = add_features(build_daily_table(START, END))
+    d.index = pd.to_datetime(d.index)
+    d.index.name = "date"
+    DAILY_CSV.parent.mkdir(parents=True, exist_ok=True)
+    d.to_csv(DAILY_CSV, encoding="utf-8-sig", date_format="%Y-%m-%d")
+    print(f"저장: {DAILY_CSV} ({len(d)}일, {d.index.min():%Y-%m-%d} ~ {d.index.max():%Y-%m-%d})")
+    return d
+
+
+def load_daily(rebuild: bool = False) -> pd.DataFrame:
+    """하루 단위 표를 읽습니다. 저장된 파일이 없거나 rebuild 이면 원본에서 만들어 저장합니다."""
+    if DAILY_CSV.exists() and not rebuild:
         return pd.read_csv(DAILY_CSV, parse_dates=["date"]).set_index("date")
-    return add_features(build_daily_table(START, END))
+    return save_daily()
 
 
 def vals(s: pd.Series, dec: int = 2) -> list[float | None]:
@@ -336,9 +350,9 @@ def earnings_tile(charts: dict[str, dict]) -> str:
     )
 
 
-def build() -> tuple[dict, str]:
-    """차트 데이터와 본문 HTML 을 만듭니다."""
-    d = load_daily()
+def build(d: pd.DataFrame | None = None) -> tuple[dict, str]:
+    """차트 데이터와 본문 HTML 을 만듭니다. d 를 주지 않으면 하루 단위 표를 읽습니다."""
+    d = load_daily() if d is None else d
     r = d["ret"].dropna()
     by_year = d.groupby(d.index.year)
     years = [str(y) for y in by_year.groups]
@@ -601,8 +615,17 @@ FOOTER = '''  <h3>자료와 방법</h3>
 
 
 def main() -> None:
-    """페이지를 만들어 저장합니다."""
-    data, body = build()
+    """하루 단위 표를 준비하고(없으면 만들어 저장), 페이지를 만들어 저장합니다."""
+    parser = argparse.ArgumentParser(description="KOSPI 하루 단위 표와 KRX 원본 7종 EDA 페이지")
+    parser.add_argument("--rebuild", action="store_true", help="저장된 하루 단위 표가 있어도 원본에서 다시 만들어 저장")
+    parser.add_argument("--table-only", action="store_true", help="하루 단위 표만 만들고 페이지는 만들지 않음")
+    args = parser.parse_args()
+    d = load_daily(rebuild=args.rebuild)
+    if args.table_only:
+        if not args.rebuild:
+            print(f"하루 단위 표: {DAILY_CSV} ({len(d)}일)")
+        return
+    data, body = build(d)
     html = TEMPLATE.read_text(encoding="utf-8")
     html = html.replace("<!--TITLE-->", "KRX 원본 데이터 7종 EDA").replace("<!--SUBNAV-->", SUBNAV).replace("<!--FOOTER-->", FOOTER)
     html = html.replace("<!--BODY-->", body).replace("/*DATA*/null", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
