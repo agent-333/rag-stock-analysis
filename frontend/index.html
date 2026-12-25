@@ -42,6 +42,9 @@ th{color:var(--muted);font-weight:600;font-size:12.5px}
 .msg{grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--sub)}
 ol{padding-left:20px;font-size:13.5px;color:var(--sub)}li{margin:4px 0}
 @media(max-width:760px){.wrap{grid-template-columns:1fr}header{padding:10px 16px}}
+#pdf{background:#fff;color:var(--ink);border:1px solid var(--line)}
+/* PDF 저장 = 브라우저 인쇄. 버튼은 빼고 카드가 쪽 사이에서 잘리지 않게 */
+@media print{header{position:static}#day,#go,#pdf{display:none}body{background:#fff}.wrap{display:block}.card{break-inside:avoid;margin-bottom:12px;box-shadow:none;border:1px solid var(--line)}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
 <body>
@@ -49,6 +52,7 @@ ol{padding-left:20px;font-size:13.5px;color:var(--sub)}li{margin:4px 0}
   <div class="logo">AI <span>아침 시황</span></div>
   <input type="date" id="day" aria-label="리포트 날짜">
   <button id="go">보기</button>
+  <button id="pdf" title="인쇄 창에서 'PDF로 저장'을 고르세요">PDF 저장</button>
   <div class="asof" id="asof"></div>
 </header>
 <main class="wrap" id="app"><div class="card msg">날짜를 고르고 '보기'를 눌러 주세요.</div></main>
@@ -112,6 +116,7 @@ async function load() {
   }
 }
 $('go').onclick = load;
+$('pdf').onclick = () => { document.title = `AI 아침 시황 ${$('day').value}`; window.print(); };
 $('day').value = new URLSearchParams(location.search).get('as_of') || '2026-12-01';
 load();
 </script>
