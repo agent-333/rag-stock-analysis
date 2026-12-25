@@ -123,7 +123,7 @@ async function fetchReport(day) {
 async function load() {
   const day = $('day').value;
   if (!day) return;
-  history.replaceState(null, '', `?as_of=${day}${API === 'http://127.0.0.1:8000' ? '' : '&api=' + encodeURIComponent(API)}`);
+  history.replaceState(null, '', `?as_of=${day}${!API || API === 'http://127.0.0.1:8000' ? '' : '&api=' + encodeURIComponent(API)}`);
   $('app').innerHTML = '<div class="card msg">리포트를 불러오는 중입니다. 처음 만드는 날짜는 1분쯤 걸립니다.</div>';
   try {
     render(await fetchReport(day));
