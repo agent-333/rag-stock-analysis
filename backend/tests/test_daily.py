@@ -53,6 +53,12 @@ def test_자료가_덜_들어왔거나_검사에_떨어지면_DB에_저장하지
     assert "DB" not in calls and out.exists()
 
 
+def test_다음_날짜는_수집하고_만들지만_저장하지_않음(flow):
+    calls, out = flow(hour=20)
+    daily.run(date(2026, 12, 24), out)
+    assert calls == ["수집", "날짜", "작성"] and out.exists()
+
+
 def test_수집이_하나_실패해도_나머지는_계속함(monkeypatch):
     ran = []
     monkeypatch.setattr(daily.subprocess, "run", lambda cmd, cwd: ran.append(cmd[-1]) or type("R", (), {"returncode": len(ran) == 1})())

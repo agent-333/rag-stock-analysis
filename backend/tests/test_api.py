@@ -1,5 +1,5 @@
 """Claude·DB를 부르지 않도록 가짜 함수로 바꿔서 API 규칙만 시험합니다."""
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -60,6 +60,21 @@ def test_화면_주소에서_부를_수_있음():
 
 def test_미래_날짜는_거절():
     assert client.get("/report", params={"as_of": "2999-01-01"}).status_code == 400
+
+
+@pytest.mark.parametrize("now, as_of, code", [
+    ("2026-12-25 22:00", "2026-12-28", 200),  # 금요일(성탄절) 밤 → 월요일
+    ("2026-12-27 10:00", "2026-12-28", 200),  # 주말에는 낮에도 됨
+    ("2026-12-28 20:00", "2026-12-29", 200),
+    ("2026-12-28 14:00", "2026-12-29", 400),  # 오늘 장이 아직 안 끝남
+    ("2026-12-25 22:00", "2026-12-29", 400),  # 하루 더 뒤
+    ("2026-12-28 20:00", "2026-12-30", 400),
+])
+def test_다음_평일은_미리_볼_수_있고_저장하지_않음(monkeypatch, now, as_of, code):
+    monkeypatch.setattr(main, "_now", lambda: datetime.fromisoformat(now))
+    monkeypatch.setattr(main, "build_snapshot", lambda d: {"korea": [{"name": "KOSPI"}], "base_date": "2026-12-24" if d.day == 28 else "2026-12-28"})
+    assert client.get("/report", params={"as_of": as_of}).status_code == code
+    assert bool(calls) == (code == 200) and not saved
 
 
 def test_데이터_없는_날짜():

@@ -20,6 +20,7 @@ require("DATABASE_URL", DATABASE_URL)  # 키가 없으면 요청 중이 아니�
 require("ANTHROPIC_API_KEY", ANTHROPIC_API_KEY)
 
 KST = timezone(timedelta(hours=9))  # 한국은 서머타임이 없어 +9시간 고정
+PREVIEW_HOUR = 19  # 다음 날 리포트 미리보기를 여는 시각: 저녁 6시 자동 수집이 끝난 뒤
 app = FastAPI(title="RAG Stock Analysis")
 # 다른 주소에서 뜨는 화면(Next.js 등)이 이 API 를 부를 수 있게 허용 (읽기만)
 app.add_middleware(CORSMiddleware, allow_origins=FRONTEND_ORIGINS, allow_methods=["GET"])
@@ -31,15 +32,19 @@ def health() -> dict:
     return {"status": "ok"}
 
 
+def _now() -> datetime:
+    """한국 시각 (서버가 다른 시간대에 있어도 한국 아침 기준)."""
+    return datetime.now(KST)
+
+
 def _today() -> date:
-    """한국 날짜 (서버가 다른 시간대에 있어도 한국 아침 기준)."""
-    return datetime.now(KST).date()
+    return _now().date()
 
 
 def _cached_report(as_of: date) -> dict:
     """같은 기준일은 한 번만 만들어 DB(reports)에 저장합니다 (Claude 요금 절약).
 
-    오늘 날짜는 간밤 미국 장 자료가 아직 다 안 들어왔을 수 있어 저장하지 않고, 검수를 통과한 리포트만 저장합니다.
+    오늘 날짜와 미리보기는 자료가 아직 다 안 들어왔을 수 있어 저장하지 않고, 검수를 통과한 리포트만 저장합니다.
     """
     if body := load_report(as_of):
         return body
@@ -61,10 +66,14 @@ def _numbers_only(as_of: date) -> dict:
 def check_date(as_of: date) -> None:
     """그 날짜 아침 리포트를 만들 수 있는지 봅니다. 안 되면 이유를 담은 HTTPException (app.daily 도 같이 씀)."""
     today = _today()
-    if as_of > today:
-        raise HTTPException(400, "기준일은 오늘 이후일 수 없습니다.")
     if as_of.weekday() >= 5:
         raise HTTPException(400, "주말에는 한국 장이 열리지 않아 아침 리포트가 없습니다.")
+    if as_of > today:  # 미리보기: 다음 평일 하루만, 오늘 장 자료가 들어온 뒤에만
+        if as_of > today + timedelta(days=7 - today.weekday() if today.weekday() >= 4 else 1):
+            raise HTTPException(400, "아직 만들 수 없는 날짜입니다. 다음 평일 아침 리포트까지만 미리 볼 수 있습니다.")
+        # shortcut: 휴장일 목록이 없어 공휴일 낮에도 저녁까지 기다리게 함 → 거래소 휴장일 목록을 넣으면 정확해짐
+        if today.weekday() < 5 and _now().hour < PREVIEW_HOUR:
+            raise HTTPException(400, f"내일 리포트는 오늘 장 자료가 들어온 뒤(저녁 {PREVIEW_HOUR - 12}시부터) 미리 볼 수 있습니다.")
     # 지난 날짜는 그날 종가가 있어야 함: 휴장일이거나 자료가 아직 안 들어왔으면 '어제'를 잘못 잡아 저장하게 됨
     if as_of < today and not has_close(as_of):
         raise HTTPException(404, "그 날짜는 한국 장이 열리지 않았거나 아직 시장 자료가 들어오지 않았습니다.")
@@ -73,7 +82,7 @@ def check_date(as_of: date) -> None:
         raise HTTPException(404, "그 날짜 아침 리포트에 쓸 시장 데이터가 없습니다.")
     # shortcut: 오늘은 휴장일 목록 없이 '어제' 종가와의 날짜 차이로만 자료가 묵었는지 봄.
     # 설·추석·연말 연휴 다음 첫 거래일 아침엔 거절됨 → 거래소 휴장일 목록을 넣으면 정확해짐
-    if as_of == today and (as_of - date.fromisoformat(snap["base_date"])).days > 4:
+    if as_of >= today and (as_of - date.fromisoformat(snap["base_date"])).days > 4:
         raise HTTPException(503, f"시장 자료가 {snap['base_date']}까지만 있어 오늘 아침 리포트를 만들 수 없습니다. "
                                  "자료를 업데이트한 뒤 다시 시도해 주세요.")
 

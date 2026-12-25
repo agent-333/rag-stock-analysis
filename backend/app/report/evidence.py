@@ -118,9 +118,9 @@ def cite(text: str, ledger: list[dict], sources: list[str], docs: dict[str, str]
     said = {round(n, 2) for n in doc_numbers(plain)}  # 단위 없는 값('VIX 14.53')은 이름과 값이 함께 맞을 때만
     found += [r["id"] for r in facts if _mentions(r, text) and said & {round(n, 2) for n in r["nums"]}]
     found += [r["id"] for r in doc_rows if r["name"].split(" 「")[0] in text]
-    if "간밤" in text:
+    if re.search("간밤|지난 미국", text):
         found += [r["id"] for r in facts if r["src"] == "미국·글로벌 시장 값" and _mentions(r, text)]
-    if not found and (not doc_rows or re.search("어제|간밤|5일", text)):
+    if not found and (not doc_rows or re.search("어제|간밤|지난 거래일|지난 미국|5일", text)):
         hits = [r for r in facts if _mentions(r, text)]
         flows = any(r["src"] == "투자자별 순매수" for r in hits)  # 수급 이야기면 지수 종가는 뺌
         found = [r["id"] for r in hits if not (flows and r["name"] in ("KOSPI", "KOSDAQ"))]
@@ -234,8 +234,10 @@ def add_evidence(body: dict, docs: dict[str, str], record: dict | None = None) -
         told = {r["where"] for r in replaced}  # 문장 검사에서 이미 적은 것은 두 번 적지 않음
         replaced.extend({"where": w, "text": i["view"], "why": "고른 업종이 아니거나 출처가 없음"} for i in body["sectors"]
                         if (w := f"섹터 '{i['name']}'") not in told and (not i["sources"] or f"업종 {i['name']}" not in ids))
+        rested = (date.fromisoformat(str(body["as_of"])) - date.fromisoformat(body["base_date"])).days > 1
+        day = "지난 거래일" if rested else "어제"
         return [{"name": r["name"], "sources": why.get(r["name"], {}).get("sources", []),
-                 "sentences": [{"text": fact_sentence(r), "evidence": [ids[f"업종 {r['name']}"]]}, *why.get(r["name"], {}).get("sentences", [])]}
+                 "sentences": [{"text": fact_sentence(r, day), "evidence": [ids[f"업종 {r['name']}"]]}, *why.get(r["name"], {}).get("sentences", [])]}
                 for r in body["sector_rank"]]
 
     sec = {"one_line": judge("한 줄 요약", body["one_line"], []) or judge("한 줄 요약", spare["one_line"], []),

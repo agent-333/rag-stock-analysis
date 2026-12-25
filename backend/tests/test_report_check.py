@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from app.report.check import check_report, missing_dates
 from app.report.graph import pick_docs, route_after_check
 
@@ -147,3 +149,30 @@ def test_다시쓰기는_최대_2번():
     assert route_after_check({"errors": ["x"], "attempts": 2}) == "draft"
     assert route_after_check({"errors": ["x"], "attempts": 3}) == "finalize"
     assert route_after_check({"errors": [], "attempts": 1}) == "finalize"
+
+
+def test_쉬는_날이_끼면_어제_대신_지난_거래일이라고_쓰게_함():
+    from app.report.graph import _system
+    assert "지난 거래일(12/24)" in _system("2026-12-28", "2026-12-24")
+    assert "지난 거래일" not in _system("2026-12-24", "2026-12-23")
+
+
+@pytest.mark.parametrize("hour, early", [(23, True), (9, False)])
+def test_아침_8시_전에_만든_리포트는_미리보기로_적음(monkeypatch, hour, early):
+    from datetime import date, datetime
+    from app.report import graph
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 27 if early else 28, hour, tzinfo=tz)
+    monkeypatch.setattr(graph, "datetime", Clock)
+    monkeypatch.setattr(graph, "add_evidence", lambda report, texts, record: report)
+    monkeypatch.setattr(graph, "track_record", lambda base: None)
+    note = {"text": "", "sources": []}
+    snap = {"report_date": "2026-12-28", "base_date": "2026-12-24", "korea": [], "flows": [], "macro": [], "filings": None, "overnight": []}
+    draft = {"one_line": "", "yesterday": note, "us_impact": note, "factors": [], "sectors": [], "risks": []}
+    r = graph.finalize_node({"draft": draft, "snapshot": snap, "docs": [], "prediction": {}, "errors": [], "attempts": 1,
+                             "writer": "AI", "report_date": date(2026, 12, 28)})["report"]
+    assert r.get("preview") == ("2026-12-27 23:00" if early else None)
+    assert ("2026-12-27 23:00까지" if early else "아침 8시까지") in r["cutoff"]["뉴스"]

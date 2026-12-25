@@ -72,7 +72,7 @@ def yahoo_rows(chart: dict, now: float) -> tuple[str, list[dict]]:
 def refresh_yahoo() -> tuple[dict, dict]:
     """DB 의 yf: 시리즈마다 최근 1개월 종가를 받아 원본 파일로 남기고, 시리즈·관측값을 돌려줍니다."""
     with psycopg.connect(DATABASE_URL) as conn:
-        names = dict(conn.execute("select series_key, name from series where source = 'yfinance'").fetchall())
+        names = {"yf:^VIX:close": "VIX 종가"} | dict(conn.execute("select series_key, name from series where source = 'yfinance'").fetchall())
     series, obs, now = {}, {}, datetime.now(KST)
     for key, name in sorted(names.items()):
         ticker = key.split(":")[1]

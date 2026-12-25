@@ -42,6 +42,7 @@ cp backend/.env.example backend/.env   # 본인 API 키 입력
 cd backend
 .venv/bin/python -m app.daily              # 오늘 (아침 8시 넘어서): 자료 수집 → 예측 읽기 → 리포트 → HTML
 .venv/bin/python -m app.daily 2026-12-01   # 지난 날짜
+.venv/bin/python -m app.daily 2026-12-28   # 다음 평일 미리보기 (평일은 저녁 7시부터, 주말은 언제나). DB 에는 저장하지 않음
 ```
 
 결과는 `backend/output/`에 HTML로 저장됩니다. 리포트를 새로 쓸 때만 Claude 요금이 들고, 이미 만든 날짜는 DB에서 꺼냅니다.
