@@ -294,6 +294,7 @@ async function load(make = false) {
   }
 }
 $('go').onclick = () => load();
+$('day').onchange = e => { if (e.target.value > '2000') load(); };  // 연도를 입력하는 중(0002년 등)이면 기다림
 $('saved').onclick = e => { if (e.target.dataset.day) { $('day').value = e.target.dataset.day; load(); } };
 $('pdf').onclick = () => { document.title = `AI 아침 시황 ${$('day').value}`; window.print(); };
 $('day').value = new URLSearchParams(location.search).get('as_of') || '2026-12-01';
