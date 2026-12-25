@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import ANTHROPIC_API_KEY, DATABASE_URL, FRONTEND_ORIGINS, require
+from app.report.charts import build_charts
 from app.report.graph import generate_report
 from app.report.snapshot import build_snapshot, has_close
 from app.report.store import load_report, save_report
@@ -75,3 +76,10 @@ def report(as_of: date = Query(description="리포트 날짜 YYYY-MM-DD. 그날 
         return _cached_report(as_of)
     except (RuntimeError, anthropic.APIError) as e:
         raise HTTPException(502, f"리포트 생성에 실패했습니다 ({type(e).__name__}). 잠시 뒤 다시 시도해 주세요.") from e
+
+
+@app.get("/charts")
+def charts(as_of: date = Query(description="리포트 날짜 YYYY-MM-DD")) -> dict:
+    """화면 그래프 값: 최근 20거래일 변화 7종과 KOSPI 종가. DB에서 계산하고 Claude 는 쓰지 않습니다."""
+    check_date(as_of)
+    return build_charts(as_of)

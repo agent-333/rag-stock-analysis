@@ -211,6 +211,7 @@ def predict(as_of: date, index: str) -> dict:
 |---|---|
 | `GET /health` | 서버가 켜져 있는지 확인 |
 | `GET /report?as_of=YYYY-MM-DD` | 기준일 리포트 JSON (5절 모양). 처음 요청은 30초 안팎, 같은 날짜 재요청은 저장된 결과를 바로 돌려줌 |
+| `GET /charts?as_of=YYYY-MM-DD` | 화면 그래프 값: 최근 20거래일 변화 7종과 KOSPI 종가 (DB 계산, Claude 안 씀) |
 
 - 오류: 미래 날짜 400, 데이터 없는 날짜 404, 날짜 형식 오류 422, Claude 호출 실패 502
 - 실행: `cd backend && .venv/bin/uvicorn app.main:app --reload` → 브라우저에서 `http://127.0.0.1:8000/docs`
@@ -222,7 +223,7 @@ def predict(as_of: date, index: str) -> dict:
 ```
 backend/
 ├── app/
-│   ├── main.py            # FastAPI 시작점 (/report, /health)
+│   ├── main.py            # FastAPI 시작점 (/report, /charts, /health)
 │   ├── config.py          # .env 읽기
 │   ├── db/
 │   │   ├── schema.sql     # 테이블·검색 함수

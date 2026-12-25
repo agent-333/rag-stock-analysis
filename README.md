@@ -46,6 +46,18 @@ cd backend
 
 결과는 `backend/output/`에 HTML로 저장됩니다. 리포트를 새로 쓸 때만 Claude 요금이 들고, 이미 만든 날짜는 DB에서 꺼냅니다.
 
+### 화면으로 보기
+
+서버와 화면을 터미널 두 개에서 따로 켭니다 (윈도우는 `.venv/bin/` 대신 `.venv\Scripts\`).
+
+```bash
+cd backend && .venv/bin/uvicorn app.main:app      # 서버 (8000번)
+python3 -m http.server 3000 -d frontend           # 화면 (레포 맨 위 폴더에서, 3000번)
+```
+
+브라우저에서 `http://localhost:3000/report-test/` 를 엽니다. 날짜를 고르면 종가, 예측 범위 그래프, 시장 그래프, 리포트가 한 화면에 나옵니다.
+설치 없이 보기만 하려면 https://rag-stock-analysis.vercel.app 을 엽니다 (12/1 리포트 저장본).
+
 ## 🤝 협업 규칙
 
 - `main` 직접 push 금지 → 브랜치 생성 후 PR

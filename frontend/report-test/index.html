@@ -5,47 +5,66 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI 아침 시황 (연결 시험 화면)</title>
 <!--
-  연결 시험용 화면입니다. 서버(/report)가 주는 리포트를 그대로 보여 줍니다.
-  색과 카드 모양은 '토스증권 참고' 화면 시안의 값을 따랐습니다.
+  연결 시험용 화면입니다. 서버의 /report (리포트)와 /charts (그래프 값)를 받아 한 화면에 보여 줍니다.
+  배치·색·카드 모양은 '지수 예측 한 화면 대시보드 (토스증권 참고)' 시안을 따랐습니다:
+    왼쪽 = 종가, 오늘 한 줄, 예측 범위 그래프, 대표 수치 / 오른쪽 = 시장 한눈에, 탭(리포트·업종·그래프·조심할 점·근거)
   실행 (레포 맨 위 폴더에서):
     1) cd backend && .venv/bin/uvicorn app.main:app      (서버, 8000번)
     2) python3 -m http.server 3000 -d frontend           (화면, 3000번)
     3) 브라우저에서 http://localhost:3000/report-test/
-  서버가 없거나 꺼져 있으면 이 폴더의 reports/날짜.json (저장본)을 대신 보여 줍니다.
+  서버가 없거나 꺼져 있으면 이 폴더의 reports/날짜.json, reports/날짜.charts.json (저장본)을 대신 보여 줍니다.
   shortcut: 프레임워크 없이 파일 하나, 화면 기술(Next.js/React)이 정해지면 옮깁니다.
 -->
 <style>
 :root{--ink:#191f28;--sub:#4e5968;--muted:#8b95a1;--soft:#f9fafb;--soft2:#f2f4f6;--line:#eef0f3;--accent:#3182f6;--up:#e03131;--down:#3182f6}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:var(--soft2);color:var(--ink);letter-spacing:-.2px;word-break:keep-all;line-height:1.6}
-header{background:#fff;min-height:62px;display:flex;align-items:center;flex-wrap:wrap;padding:10px 36px;gap:16px;border-bottom:1px solid var(--line)}
+header{background:#fff;min-height:62px;display:flex;align-items:center;flex-wrap:wrap;padding:10px 28px;gap:14px;border-bottom:1px solid var(--line)}
 .logo{font-weight:800;font-size:19px}.logo span{color:var(--accent)}
 .asof{margin-left:auto;color:var(--muted);font-size:13px}
 input[type=date],button{font-family:inherit;font-size:14px;border-radius:12px;padding:9px 14px;border:1px solid var(--line);background:#fff;color:var(--ink)}
 button{border:0;background:var(--accent);color:#fff;font-weight:700;cursor:pointer}
-.wrap{max-width:1100px;margin:24px auto;padding:0 20px;display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.card{background:#fff;border-radius:24px;padding:24px;min-width:0}.wide{grid-column:1/-1}
-h2{font-size:17px;margin-bottom:12px}h3{font-size:15px;margin:14px 0 4px}
-.one{font-size:20px;font-weight:700;letter-spacing:-.5px}
+#pdf{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.wrap{max-width:1320px;margin:18px auto;padding:0 18px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:16px;align-items:start}
+.col{display:grid;gap:16px;min-width:0}
+.card{background:#fff;border-radius:24px;padding:22px;min-width:0}
+h2{font-size:16px;margin-bottom:12px}h3{font-size:15px;margin:16px 0 4px}h3:first-child{margin-top:0}
 p{font-size:14.5px;color:var(--sub)}
-table{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:10px}
+.small{font-size:12.5px;color:var(--muted);font-weight:400}
+.up{color:var(--up)}.down{color:var(--down)}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;border-radius:8px;padding:2px 8px;background:#e8f3ff;color:var(--accent);margin-left:6px;vertical-align:middle}
+.tag.bad,.tag.must{background:#fff0f0;color:var(--up)}
+.n{font-size:12px;color:var(--accent);font-weight:700;margin-left:3px}
+.price{font-size:38px;font-weight:800;letter-spacing:-1px;line-height:1.2}.price small{font-size:16px;font-weight:700;margin-left:8px;letter-spacing:-.3px}
+.one{background:var(--soft2);border-radius:16px;padding:12px 14px;margin:12px 0 14px;font-size:14.5px;font-weight:600;color:var(--ink)}
+svg.ch{width:100%;height:auto;display:block;touch-action:pan-y}svg.ch text{font-size:11px;fill:var(--muted)}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--sub);margin:6px 0}
+.lg i,#tip i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.rep{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}.rep:last-child{border:0;padding-bottom:0}
+.rep b{font-size:14.5px}.rep strong{font-size:20px;font-weight:800;letter-spacing:-.5px;white-space:nowrap}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:16px;padding:11px 12px;min-width:0}
+.tile .nm{font-size:12.5px;color:var(--sub);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .v{font-size:17px;font-weight:800;letter-spacing:-.4px}.tile .c{font-size:13px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.sp{width:72px;height:22px;flex:none}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);margin:-6px 0 16px}
+.tabs button{background:none;color:var(--muted);border-radius:0;padding:10px 12px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.ptitle{display:none}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 22px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 12px}
 td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
 th{color:var(--muted);font-weight:600;font-size:12.5px}
-.up{color:var(--up)}.down{color:var(--down)}
-.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:8px;padding:2px 8px;background:#e8f3ff;color:var(--accent);margin-left:6px}
-.tag.bad{background:#fff0f0;color:var(--up)}
-.n{font-size:12px;color:var(--accent);font-weight:700;margin-left:3px}
-.bar{position:relative;height:10px;border-radius:5px;background:var(--soft2);margin:8px 0 4px}
-.bar i{position:absolute;top:0;height:100%;border-radius:5px;background:#c9e2ff}
-.bar b{position:absolute;top:-3px;width:4px;height:16px;border-radius:2px;background:var(--accent)}
-.bar u{position:absolute;top:-3px;width:2px;height:16px;background:var(--ink)}
-.small{font-size:12.5px;color:var(--muted)}
-.msg{grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--sub)}
+.srow{display:grid;grid-template-columns:150px 1fr 64px 120px;gap:10px;align-items:center;font-size:13.5px;padding:5px 0}
+.sbar{height:10px;border-radius:5px;background:var(--soft2);overflow:hidden}.sbar i{display:block;height:100%;border-radius:0 4px 4px 0}
 ol{padding-left:20px;font-size:13.5px;color:var(--sub)}li{margin:4px 0}
-@media(max-width:760px){.wrap{grid-template-columns:1fr}header{padding:10px 16px}}
-#pdf{background:#fff;color:var(--ink);border:1px solid var(--line)}
-/* PDF 저장 = 브라우저 인쇄. 버튼은 빼고 카드가 쪽 사이에서 잘리지 않게 */
-@media print{header{position:static}#day,#go,#pdf{display:none}body{background:#fff}.wrap{display:block}.card{break-inside:avoid;margin-bottom:12px;box-shadow:none;border:1px solid var(--line)}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.msg{grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--sub)}
+#tip{position:fixed;z-index:9;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 11px;font-size:12.5px;color:var(--sub);box-shadow:0 6px 20px rgba(0,0,0,.08);pointer-events:none}#tip b{color:var(--ink)}
+@media(max-width:980px){.wrap{grid-template-columns:1fr}header{padding:10px 16px}}
+@media(max-width:640px){.tiles,.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}.srow{grid-template-columns:1fr 1fr}}
+/* PDF 저장 = 브라우저 인쇄. 버튼과 탭은 빼고, 탭 안의 내용은 모두 펼칩니다 */
+@media print{#day,#go,#pdf,.tabs,#tip{display:none}body{background:#fff}.wrap,.col{display:block}.card{margin-bottom:12px;border:1px solid var(--line)}
+  .panel[hidden]{display:block!important}.ptitle{display:block;margin-top:18px}p,h3,table,.tile,.rep,.box{break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
 <body>
@@ -58,65 +77,190 @@ ol{padding-left:20px;font-size:13.5px;color:var(--sub)}li{margin:4px 0}
 </header>
 <main class="wrap" id="app"><div class="card msg">날짜를 고르고 '보기'를 눌러 주세요.</div></main>
 <p class="small" style="text-align:center;padding:0 16px 28px">AI 에이전트 부트캠프 팀 프로젝트의 시험 화면입니다. 투자 권유가 아닙니다.</p>
+<div id="tip" hidden></div>
 <script>
 // 내 컴퓨터에서 열면 로컬 서버를, 그 밖의 주소(배포본)에서는 저장본만 씁니다
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = new URLSearchParams(location.search).get('api') || (LOCAL ? 'http://127.0.0.1:8000' : '');
+const INK = '#191f28', ACC = '#3182f6';
+const PAL = ['#0072B2', '#E69F00', '#009E73', '#CC79A7'];  // 선 색: 색각이 달라도 구분되는 조합(Okabe-Ito), 순서 고정
 const $ = id => document.getElementById(id);
 // 리포트 글은 AI가 쓴 것이라 화면에 넣기 전에 항상 글자 그대로 바꿉니다 (태그로 실행되지 않게)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = (v, d = 2) => v == null ? '-' : Number(v).toLocaleString('ko-KR', {maximumFractionDigits: d});
-const pct = v => v == null ? '-' : `<span class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${num(v)}%</span>`;
+const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
+const signed = (v, d = 2) => (v > 0 ? '+' : v < 0 ? '−' : '') + num(Math.abs(v), d);
+const pct = v => v == null ? '-' : `<span class="${cls(v)}">${signed(v)}%</span>`;
+const md = d => d ? d.slice(5).replace('-', '/') : '';
+const jo = eok => signed(eok / 1e4) + '조';
 
-function predictionCard(p, record) {
-  if (!p?.horizons?.length) return `<h2>오늘 예측 범위</h2><p>${esc(p?.summary || '이 날짜의 예측 값이 없습니다.')}</p>`;
-  const lo = Math.min(p.base_close, ...p.horizons.map(h => h.range90[0])), hi = Math.max(p.base_close, ...p.horizons.map(h => h.range90[1]));
-  const pos = v => ((v - lo) / (hi - lo) * 100).toFixed(1) + '%';
-  const rows = p.horizons.map(h => `
-    <h3>${h.h}거래일 뒤 (${esc(h.target_date)}) · 중앙값 ${num(h.q50, 0)} ${pct(h.q50_pct)}</h3>
-    <div class="bar"><i style="left:${pos(h.range90[0])};width:calc(${pos(h.range90[1])} - ${pos(h.range90[0])})"></i><b style="left:${pos(h.q50)}"></b><u style="left:${pos(p.base_close)}" title="어제 종가"></u></div>
-    <div class="small">90% 구간 ${num(h.range90[0], 0)} ~ ${num(h.range90[1], 0)}</div>`).join('');
-  return `<h2>오늘 예측 범위 <span class="tag">${esc(p.index)}</span></h2><p>${esc(p.summary)}</p>${rows}
-    <p class="small" style="margin-top:12px">검은 선 = 어제 종가 ${num(p.base_close)} · 파란 선 = 중앙값 · 연한 띠 = 90% 구간 (10번 중 9번은 이 안)<br>
-    모델: ${esc(p.model)}${record ? ` · 지난 ${record.n}일 중 90% 구간 안에 든 비율 ${num(record.in90_pct, 1)}%` : ''}</p>`;
+// ---------- 그래프 ----------
+const CH = [];  // 그린 그래프의 값 (마우스를 올렸을 때 그 날짜 값을 찾는 데 씀)
+function ticks(lo, hi, n = 4) {
+  const raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+// cfg: {title, xs:[날짜], series:[{name,color,ys,dash}], bands:[{name,color,lo,hi}], zero, vline, dot, fmt, tick, h}
+function chart(cfg) {
+  const W = 560, H = cfg.h || 150, ml = 6, mr = 52, mt = 8, mb = 20, n = cfg.xs.length, tick = cfg.tick || cfg.fmt;
+  const all = [...cfg.series.flatMap(s => s.ys), ...(cfg.bands || []).flatMap(b => [...b.lo, ...b.hi]), ...(cfg.zero ? [0] : [])].filter(v => v != null);
+  let lo = Math.min(...all), hi = Math.max(...all);
+  const pad = (hi - lo || Math.abs(hi) || 1) * 0.07; lo -= pad; hi += pad;
+  const x = i => ml + (n > 1 ? i / (n - 1) : 0.5) * (W - ml - mr), y = v => mt + (1 - (v - lo) / (hi - lo)) * (H - mt - mb);
+  const pt = (i, v) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+  const path = ys => ys.map((v, i) => v == null ? null : pt(i, v)).filter(Boolean).map((p, k) => (k ? 'L' : 'M') + p).join('');
+  const band = b => {
+    const idx = b.lo.map((v, i) => v != null && b.hi[i] != null ? i : -1).filter(i => i >= 0);
+    return idx.length < 2 ? '' : `<polygon fill="${b.color}" points="${[...idx.map(i => pt(i, b.hi[i])), ...[...idx].reverse().map(i => pt(i, b.lo[i]))].join(' ')}"/>`;
+  };
+  const grid = ticks(lo, hi).map(t => `<line x1="${ml}" x2="${W - mr}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" stroke="${cfg.zero && t === 0 ? '#c4cad1' : '#eef0f3'}"/><text x="${W - mr + 6}" y="${(y(t) + 4).toFixed(1)}">${esc(tick(t))}</text>`).join('');
+  const labels = [...new Set([0, cfg.vline, n - 1].filter(i => i != null))].map(i =>
+    `<text x="${x(i).toFixed(1)}" y="${H - 5}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${esc(md(cfg.xs[i]))}</text>`).join('');
+  const vline = cfg.vline == null ? '' : `<rect x="${x(cfg.vline)}" y="${mt}" width="${W - mr - x(cfg.vline)}" height="${H - mt - mb}" fill="#f7f8fa"/><line x1="${x(cfg.vline)}" x2="${x(cfg.vline)}" y1="${mt}" y2="${H - mb}" stroke="#c4cad1" stroke-dasharray="2 3"/><text x="${x(cfg.vline) + 6}" y="${H - mb - 6}">예측</text>`;
+  const dot = cfg.dot == null ? '' : `<circle cx="${x(cfg.dot[0])}" cy="${y(cfg.dot[1])}" r="4.5" fill="${INK}" stroke="#fff" stroke-width="2"/>`;
+  cfg.geo = {W, ml, mr, n};
+  CH.push(cfg);
+  return `<svg class="ch" data-c="${CH.length - 1}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(cfg.title || '그래프')}">${vline}${grid}${(cfg.bands || []).map(band).join('')}` +
+    cfg.series.map(s => `<path d="${path(s.ys)}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''}/>`).join('') +
+    `${dot}${labels}<line class="cur" y1="${mt}" y2="${H - mb}" stroke="#8b95a1" stroke-dasharray="2 2" visibility="hidden"/></svg>`;
+}
+const legend = items => `<div class="lg">${items.map(([color, name, v]) => `<span><i style="background:${color}"></i>${esc(name)}${v ? ` <b>${esc(v)}</b>` : ''}</span>`).join('')}</div>`;
+
+// 최근 종가(실선) 뒤에 예측 중앙값(점선)과 범위(띠)를 잇는 그래프
+function fanChart(p, c) {
+  const hist = (c?.kospi || []).slice(), hs = p?.horizons || [];
+  if (!hist.length && !hs.length) return '<p>이 날짜의 그래프 값이 없습니다.</p>';
+  if (!hist.length) hist.push([p.base_date, p.base_close]);
+  const b = hist.length - 1, n = hist.length + (hs.length ? Math.max(...hs.map(h => h.h)) : 0), blank = () => Array(n).fill(null);
+  const xs = Array.from({length: n}, (_, i) => i <= b ? hist[i][0] : ''), real = blank(), mid = blank(), lo90 = blank(), hi90 = blank(), lo80 = blank(), hi80 = blank();
+  hist.forEach(([, v], i) => real[i] = v);
+  if (hs.length) mid[b] = lo90[b] = hi90[b] = lo80[b] = hi80[b] = hist[b][1];
+  hs.forEach(h => { const i = b + h.h; xs[i] = h.target_date; mid[i] = h.q50; [lo90[i], hi90[i]] = h.range90 || [null, null]; [lo80[i], hi80[i]] = h.range80 || [null, null]; });
+  const has80 = hs.length > 0 && hs.every(h => h.range80);
+  const cfg = {title: 'KOSPI 최근 종가와 예측 범위', xs, h: 230, fmt: v => num(v, 0), vline: hs.length ? b : null, dot: [b, hist[b][1]],
+    series: [{name: '실제 종가', color: INK, ys: real}, ...(hs.length ? [{name: '가장 가능성 높은 값', color: ACC, dash: '5 4', ys: mid}] : [])],
+    bands: hs.length ? [{name: '90% 범위', color: '#dbe9fd', lo: lo90, hi: hi90}, ...(has80 ? [{name: '80% 범위', color: '#b3d1fa', lo: lo80, hi: hi80}] : [])] : []};
+  return chart(cfg) + legend([[INK, '실제 종가'], ...(hs.length ? [[ACC, '가장 가능성 높은 값'], ...(has80 ? [['#b3d1fa', '80% 범위']] : []), ['#dbe9fd', '90% 범위']] : [])]) +
+    (hs.length ? '' : '<p class="small">이 날짜는 예측 모델 결과가 없어 지난 종가만 그렸습니다.</p>');
 }
 
-function render(r) {
+// 최근 20거래일 변화 그래프 한 칸 (서버 /charts 의 charts 한 개)
+function smallChart(c, start) {
+  const xs = [...new Set(c.series.flatMap(s => s.points.map(p => p[0])))].sort(), d = c.kind === 'bp' ? 1 : 2, unit = c.unit === '%' ? '%' : c.unit ? ' ' + c.unit : '';
+  const series = c.series.map((s, k) => { const m = new Map(s.points); return {name: s.name, color: PAL[k % PAL.length], ys: xs.map(x => m.has(x) ? m.get(x) : null)}; });
+  const zero = c.kind !== 'level', last = s => s.ys.filter(v => v != null).at(-1);
+  return `<div class="box"><h3>${esc(c.title)} <span class="small">${zero ? `${esc(c.unit)}, ${md(start)} = 0` : '값 그대로'}</span></h3>
+    ${legend(series.map(s => [s.color, s.name, (zero ? signed(last(s), d) : num(last(s), d)) + unit]))}
+    ${chart({title: c.title, xs, series, zero, fmt: v => (zero ? signed(v, d) : num(v, d)) + unit, tick: v => num(v, d)})}</div>`;
+}
+const spark = ys => {
+  if (!ys || ys.length < 2) return '';
+  const lo = Math.min(...ys), hi = Math.max(...ys);
+  return `<svg class="sp" viewBox="0 0 72 22" aria-hidden="true"><polyline fill="none" stroke="#8b95a1" stroke-width="1.5" stroke-linejoin="round" points="${ys.map((y, i) => `${(i / (ys.length - 1) * 72).toFixed(1)},${(20 - (y - lo) / (hi - lo || 1) * 18).toFixed(1)}`).join(' ')}"/></svg>`;
+};
+
+// ---------- 화면 ----------
+// 예측 대표 수치: [이름, 딱지, 값, 설명]
+function repRows(r) {
+  const p = r.prediction || {}, hs = p.horizons || [], rec = r.evidence?.record, rows = [];
+  const far = hs.at(-1), near = hs[0];
+  if (far?.range90) rows.push([`${far.h}거래일 뒤 범위`, '필수', `${num(far.range90[0], 0)}~${num(far.range90[1], 0)}`, `10번 중 9번은 이 안 · 폭 ${num((far.range90[1] - far.range90[0]) / p.base_close * 100, 1)}%`]);
+  if (near) rows.push(['오늘 가능성 높은 값', '필수', num(near.q50, 0), `어제 종가보다 ${signed(near.q50_pct)}% · 방향은 참고만`]);
+  if (p.daily_move_pct != null) rows.push(['하루 흔들림', '필수', `±${num(p.daily_move_pct, 1)}%`, `크게 흔들리는 시기일 확률 ${num(p.p_high_pct, 0)}% · 100만 원이면 하루 ±${num(p.daily_move_pct * 1e4, 0)}원`]);
+  if (rec) rows.push(['예측 믿음도', '필수', `범위 적중 ${num(rec.in90_pct, 1)}%`, `지난 ${num(rec.n, 0)}거래일 중 90% 범위 안에 든 비율`]);
+  const f = Object.fromEntries((r.flows || []).filter(x => x.market === 'KOSPI').map(x => [x.who, x.net_eok]));
+  if (f['외국인'] != null) rows.push(['어제 자금 흐름', '심화', `외국인 ${jo(f['외국인'])}`, ['기관', '개인'].filter(w => f[w] != null).map(w => `${w} ${jo(f[w])}`).join(' · ')]);
+  return rows.length ? rows.map(([a, tag, v, sub]) => `<div class="rep"><div><b>${a}</b><span class="tag ${tag === '필수' ? 'must' : ''}">${tag}</span><div class="small">${esc(sub)}</div></div><strong>${esc(v)}</strong></div>`).join('')
+    : `<p>${esc(p.summary || '이 날짜의 예측 값이 없습니다.')}</p>`;
+}
+
+function render(r, c) {
+  CH.length = 0;
   const idx = Object.fromEntries((r.sources || []).map((s, i) => [s.doc_id, i + 1]));
   const refs = ids => (ids || []).filter(d => idx[d]).map(d => `<span class="n">[${idx[d]}]</span>`).join('');
-  const table = (head, rows) => rows.length ? `<table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(c => `<tr>${c.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</table>` : '';
+  const table = (head, rows) => rows.length ? `<table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(x => `<tr>${x.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</table>` : '';
+  const k = (r.korea || []).find(x => x.name === 'KOSPI'), chk = r.check || {}, p = r.prediction || {};
+  const sp = Object.fromEntries((c?.charts || []).flatMap(ch => ch.series.map(s => [s.name, s.points.map(q => q[1])])));
+  const tiles = [...(r.korea || []), ...(r.overnight || [])].map(t => `<div class="tile"><div class="nm" title="${esc(t.name)}">${esc(t.name)}</div><div class="v">${num(t.close)}</div><div class="c">${pct(t.change_pct)}${spark(sp[t.name])}</div></div>`).join('');
+  const top = Math.max(...(r.sector_rank || []).map(s => Math.abs(s.change_pct)), 1);
+  const rank = (r.sector_rank || []).map(s => `<div class="srow"><b>${esc(s.name)}</b><div class="sbar"><i style="width:${(Math.abs(s.change_pct) / top * 100).toFixed(0)}%;background:var(--${s.change_pct < 0 ? 'down' : 'up'})"></i></div><span>${pct(s.change_pct)}</span><span class="small">코스피 대비 ${signed(s.excess_pct)}%p</span></div>`).join('');
+  const panels = [
+    ['오늘 리포트', `<h3>어제 한국 시장</h3><p>${esc(r.yesterday?.text)}${refs(r.yesterday?.sources)}</p>
+      ${table(['누가 (KOSPI)', '어제 순매수(억)', '5일 합(억)'], (r.flows || []).filter(f => f.market === 'KOSPI').map(f => [esc(f.who), `<span class="${cls(f.net_eok)}">${num(f.net_eok, 0)}</span>`, num(f.net_5d_eok, 0)]))}
+      <h3>간밤 미국·글로벌</h3><p>${esc(r.us_impact?.text)}${refs(r.us_impact?.sources)}</p>
+      ${(r.factors || []).length ? '<h3 style="margin-top:22px">오늘 볼 것</h3>' : ''}${(r.factors || []).map(f => `<p style="margin-top:10px"><b style="color:var(--ink)">${esc(f.title)}</b>${refs(f.sources)}<br>${esc(f.explanation)}</p>`).join('')}`],
+    ['눈여겨볼 업종', `${rank ? `<div class="box" style="margin-bottom:14px"><div class="small">어제 업종 지수 등락</div>${rank}</div>` : ''}${(r.sectors || []).map(s => `<h3>${esc(s.name)}${refs(s.sources)}</h3><p>${esc(s.view)}</p>`).join('')}`],
+    ['시장 그래프', c?.charts?.length ? `<p class="small" style="margin-bottom:12px">최근 20거래일 동안 얼마나 변했는지 봅니다. 그래프에 마우스를 올리면 그날 값이 나옵니다.</p><div class="grid2">${c.charts.map(ch => smallChart(ch, c.start)).join('')}</div>` : '<p>그래프 값을 받지 못했습니다.</p>'],
+    ['조심할 점', (r.risks || []).map(x => `<p style="margin-bottom:8px">· ${esc(x)}</p>`).join('')],
+    ['근거 문서', `<ol>${(r.sources || []).map(s => `<li>${esc(s.title)} <span class="small">${esc(s.broker || '')} · ${esc(s.published_at || '')}</span></li>`).join('')}</ol>
+      <p class="small" style="margin-top:12px">자동 점검: ${(r.evidence?.checks || []).map(x => `${x.ok ? '✓' : '✗'} ${esc(x.name)} (${esc(x.detail)})`).join(' · ')}</p>
+      <p class="small" style="margin-top:6px">자료 마감: ${Object.entries(r.cutoff || {}).map(([a, b]) => `${esc(a)} = ${esc(b)}`).join(' · ')}</p>`],
+  ];
   $('asof').textContent = `리포트 날짜 ${r.as_of} · ${r.base_date} 장 마감까지의 자료${r._saved ? ' · 저장본' : ''}`;
-  const chk = r.check || {};
   $('app').innerHTML = `
-    <section class="card wide"><h2>오늘 한 줄 <span class="tag ${chk.passed ? '' : 'bad'}">${chk.passed ? '점검 통과' : '점검 미통과'}</span></h2><div class="one">${esc(r.one_line)}</div></section>
-    <section class="card wide">${predictionCard(r.prediction, r.evidence?.record)}</section>
-    <section class="card"><h2>어제 한국 시장</h2>
-      ${table(['지수', '종가', '등락'], (r.korea || []).map(k => [esc(k.name), num(k.close), pct(k.change_pct)]))}
-      ${table(['누가 (KOSPI)', '어제 순매수(억)', '5일 합(억)'], (r.flows || []).filter(f => f.market === 'KOSPI').map(f => [esc(f.who), num(f.net_eok, 0), num(f.net_5d_eok, 0)]))}
-      <p>${esc(r.yesterday?.text)}${refs(r.yesterday?.sources)}</p></section>
-    <section class="card"><h2>간밤 미국·글로벌</h2>
-      ${table(['이름', '종가', '등락'], (r.overnight || []).map(k => [esc(k.name), num(k.close), pct(k.change_pct)]))}
-      <p>${esc(r.us_impact?.text)}${refs(r.us_impact?.sources)}</p></section>
-    <section class="card wide"><h2>오늘 볼 것</h2>${(r.factors || []).map(f => `<h3>${esc(f.title)}${refs(f.sources)}</h3><p>${esc(f.explanation)}</p>`).join('')}</section>
-    <section class="card"><h2>눈여겨볼 업종</h2>${(r.sectors || []).map(s => `<h3>${esc(s.name)}${refs(s.sources)}</h3><p>${esc(s.view)}</p>`).join('')}</section>
-    <section class="card"><h2>조심할 점</h2>${(r.risks || []).map(x => `<p style="margin-bottom:8px">· ${esc(x)}</p>`).join('')}</section>
-    <section class="card wide"><h2>근거 문서</h2><ol>${(r.sources || []).map(s => `<li>${esc(s.title)} <span class="small">${esc(s.broker || '')} · ${esc(s.published_at || '')}</span></li>`).join('')}</ol>
-      <p class="small" style="margin-top:10px">${(r.evidence?.checks || []).map(c => `${c.ok ? '✓' : '✗'} ${esc(c.name)} (${esc(c.detail)})`).join(' · ')}</p></section>`;
+    <div class="col">
+      <section class="card">
+        ${k ? `<div class="small" style="font-weight:700;color:var(--sub)">코스피 · ${md(k.date)} 종가</div><div class="price">${num(k.close)}<small class="${cls(k.change)}">${signed(k.change)} (${signed(k.change_pct)}%)</small></div>` : ''}
+        <div class="one">✨ ${esc(r.one_line)} <span class="tag ${chk.passed ? '' : 'bad'}">${chk.passed ? '점검 통과' : '점검 미통과'}</span></div>
+        ${fanChart(p, c)}
+      </section>
+      <section class="card"><h2>예측 대표 수치 <span class="small">${esc(p.index || 'KOSPI')} · 어제 장 마감 기준</span></h2>${repRows(r)}
+        ${p.model ? `<p class="small" style="margin-top:12px">모델: ${esc(p.model)}</p>` : ''}</section>
+    </div>
+    <div class="col">
+      <section class="card"><h2>시장 한눈에 <span class="small">작은 선 = 최근 20거래일 흐름</span></h2><div class="tiles">${tiles}</div></section>
+      <section class="card">
+        <div class="tabs" role="tablist">${panels.map(([t], i) => `<button role="tab" data-tab="${i}" aria-selected="${i === 0}">${t}</button>`).join('')}</div>
+        ${panels.map(([t, html], i) => `<div class="panel" role="tabpanel" data-panel="${i}"${i ? ' hidden' : ''}><h2 class="ptitle">${t}</h2>${html}</div>`).join('')}
+      </section>
+    </div>`;
 }
 
+// 탭 누르기
+$('app').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]');
+  if (!b) return;
+  document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x === b));
+  document.querySelectorAll('[data-panel]').forEach(x => x.hidden = x.dataset.panel !== b.dataset.tab);
+});
+// 그래프에 마우스를 올리면 그 날짜의 값을 보여 줍니다
+let cur = null;
+function hideTip() { $('tip').hidden = true; cur?.setAttribute('visibility', 'hidden'); cur = null; }
+$('app').addEventListener('pointermove', e => {
+  const svg = e.target.closest?.('svg.ch');
+  if (!svg) return hideTip();
+  const c = CH[svg.dataset.c], g = c.geo, box = svg.getBoundingClientRect(), span = g.W - g.ml - g.mr;
+  const i = Math.max(0, Math.min(g.n - 1, Math.round(((e.clientX - box.left) / box.width * g.W - g.ml) / span * (g.n - 1))));
+  const rows = [...c.series.filter(s => s.ys[i] != null).map(s => `<div><i style="background:${s.color}"></i>${esc(s.name)} <b>${esc(c.fmt(s.ys[i]))}</b></div>`),
+    ...(c.bands || []).filter(b => b.lo[i] != null && b.lo[i] !== b.hi[i]).map(b => `<div><i style="background:${b.color}"></i>${esc(b.name)} <b>${esc(c.fmt(b.lo[i]))} ~ ${esc(c.fmt(b.hi[i]))}</b></div>`)];
+  if (!rows.length) return hideTip();
+  if (cur && cur !== svg.querySelector('.cur')) cur.setAttribute('visibility', 'hidden');
+  cur = svg.querySelector('.cur');
+  const cx = g.ml + (g.n > 1 ? i / (g.n - 1) : 0.5) * span;
+  cur.setAttribute('x1', cx); cur.setAttribute('x2', cx); cur.setAttribute('visibility', 'visible');
+  const tip = $('tip');
+  tip.innerHTML = `<div class="small">${esc(c.xs[i])}</div>${rows.join('')}`;
+  tip.hidden = false;
+  tip.style.left = Math.max(8, Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8)) + 'px';
+  tip.style.top = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8) + 'px';
+});
+$('app').addEventListener('pointerleave', hideTip);
+
 // 서버에서 받고, 서버에 닿지 못하면(TypeError) 저장본을 씁니다. 서버가 답한 오류(주말 등)는 그대로 보여 줍니다.
-async function fetchReport(day) {
+async function get(path, saved) {
   try {
     if (!API) throw new TypeError('no server');
-    const res = await fetch(`${API}/report?as_of=${day}`);
+    const res = await fetch(API + path);
     const body = await res.json();
     if (!res.ok) throw new Error(body.detail || `서버 오류 ${res.status}`);
     return body;
   } catch (e) {
     if (!(e instanceof TypeError)) throw e;
-    const saved = await fetch(`reports/${day}.json`).catch(() => null);
-    if (!saved || !saved.ok) throw e;
-    return { ...(await saved.json()), _saved: true };
+    const file = await fetch(saved).catch(() => null);
+    if (!file || !file.ok) throw e;
+    return { ...(await file.json()), _saved: true };
   }
 }
 
@@ -126,7 +270,9 @@ async function load() {
   history.replaceState(null, '', `?as_of=${day}${!API || API === 'http://127.0.0.1:8000' ? '' : '&api=' + encodeURIComponent(API)}`);
   $('app').innerHTML = '<div class="card msg">리포트를 불러오는 중입니다. 처음 만드는 날짜는 1분쯤 걸립니다.</div>';
   try {
-    render(await fetchReport(day));
+    // 그래프 값은 없어도 리포트는 보여 줍니다
+    const [r, c] = await Promise.all([get(`/report?as_of=${day}`, `reports/${day}.json`), get(`/charts?as_of=${day}`, `reports/${day}.charts.json`).catch(() => null)]);
+    render(r, c);
   } catch (e) {
     const hint = e instanceof TypeError ? (API ? `서버(${API})에 닿지 못했고, 이 날짜의 저장본도 없습니다.` : '이 날짜의 저장본이 없습니다.') : e.message;
     $('app').innerHTML = `<div class="card msg">리포트를 보여 줄 수 없습니다.<br>${esc(hint)}</div>`;

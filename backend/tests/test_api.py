@@ -20,6 +20,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(main, "generate_report",
                         lambda d: calls.append(d) or {"as_of": d.isoformat(), "check": {"passed": d.day != 9}})
     monkeypatch.setattr(main, "load_report", saved.get)
+    monkeypatch.setattr(main, "build_charts", lambda d: {"base_date": d, "charts": []})
     monkeypatch.setattr(main, "save_report", saved.__setitem__)
 
 
@@ -79,3 +80,9 @@ def test_날짜_형식_오류():
 
 def test_health():
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_그래프_값은_리포트와_같은_날짜_규칙():
+    assert client.get("/charts", params={"as_of": "2026-12-08"}).json() == {"base_date": "2026-12-08", "charts": []}
+    assert client.get("/charts", params={"as_of": "2026-12-05"}).status_code == 400  # 토요일
+    assert not calls  # 그래프는 리포트를 만들지 않음 (Claude 요금 없음)
