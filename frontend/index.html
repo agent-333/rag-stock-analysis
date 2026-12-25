@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 아침 시황 (연결 시험 화면)</title>
+<!--
+  연결 시험용 화면입니다. 서버(/report)가 주는 리포트를 그대로 보여 줍니다.
+  색과 카드 모양은 '토스증권 참고' 화면 시안의 값을 따랐습니다.
+  실행 (레포 맨 위 폴더에서):
+    1) cd backend && .venv/bin/uvicorn app.main:app      (서버, 8000번)
+    2) python3 -m http.server 3000 -d frontend           (화면, 3000번)
+    3) 브라우저에서 http://localhost:3000
+  shortcut: 프레임워크 없이 파일 하나, 화면 기술(Next.js/React)이 정해지면 옮깁니다.
+-->
+<style>
+:root{--ink:#191f28;--sub:#4e5968;--muted:#8b95a1;--soft:#f9fafb;--soft2:#f2f4f6;--line:#eef0f3;--accent:#3182f6;--up:#e03131;--down:#3182f6}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:var(--soft2);color:var(--ink);letter-spacing:-.2px;word-break:keep-all;line-height:1.6}
+header{background:#fff;min-height:62px;display:flex;align-items:center;flex-wrap:wrap;padding:10px 36px;gap:16px;border-bottom:1px solid var(--line)}
+.logo{font-weight:800;font-size:19px}.logo span{color:var(--accent)}
+.asof{margin-left:auto;color:var(--muted);font-size:13px}
+input[type=date],button{font-family:inherit;font-size:14px;border-radius:12px;padding:9px 14px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+button{border:0;background:var(--accent);color:#fff;font-weight:700;cursor:pointer}
+.wrap{max-width:1100px;margin:24px auto;padding:0 20px;display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.card{background:#fff;border-radius:24px;padding:24px;min-width:0}.wide{grid-column:1/-1}
+h2{font-size:17px;margin-bottom:12px}h3{font-size:15px;margin:14px 0 4px}
+.one{font-size:20px;font-weight:700;letter-spacing:-.5px}
+p{font-size:14.5px;color:var(--sub)}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:10px}
+td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
+th{color:var(--muted);font-weight:600;font-size:12.5px}
+.up{color:var(--up)}.down{color:var(--down)}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:8px;padding:2px 8px;background:#e8f3ff;color:var(--accent);margin-left:6px}
+.tag.bad{background:#fff0f0;color:var(--up)}
+.n{font-size:12px;color:var(--accent);font-weight:700;margin-left:3px}
+.bar{position:relative;height:10px;border-radius:5px;background:var(--soft2);margin:8px 0 4px}
+.bar i{position:absolute;top:0;height:100%;border-radius:5px;background:#c9e2ff}
+.bar b{position:absolute;top:-3px;width:4px;height:16px;border-radius:2px;background:var(--accent)}
+.bar u{position:absolute;top:-3px;width:2px;height:16px;background:var(--ink)}
+.small{font-size:12.5px;color:var(--muted)}
+.msg{grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--sub)}
+ol{padding-left:20px;font-size:13.5px;color:var(--sub)}li{margin:4px 0}
+@media(max-width:760px){.wrap{grid-template-columns:1fr}header{padding:10px 16px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">AI <span>아침 시황</span></div>
+  <input type="date" id="day" aria-label="리포트 날짜">
+  <button id="go">보기</button>
+  <div class="asof" id="asof"></div>
+</header>
+<main class="wrap" id="app"><div class="card msg">날짜를 고르고 '보기'를 눌러 주세요.</div></main>
+<script>
+const API = new URLSearchParams(location.search).get('api') || 'http://127.0.0.1:8000';
+const $ = id => document.getElementById(id);
+// 리포트 글은 AI가 쓴 것이라 화면에 넣기 전에 항상 글자 그대로 바꿉니다 (태그로 실행되지 않게)
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = (v, d = 2) => v == null ? '-' : Number(v).toLocaleString('ko-KR', {maximumFractionDigits: d});
+const pct = v => v == null ? '-' : `<span class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${num(v)}%</span>`;
+
+function predictionCard(p, record) {
+  if (!p?.horizons?.length) return `<h2>오늘 예측 범위</h2><p>${esc(p?.summary || '이 날짜의 예측 값이 없습니다.')}</p>`;
+  const lo = Math.min(p.base_close, ...p.horizons.map(h => h.range90[0])), hi = Math.max(p.base_close, ...p.horizons.map(h => h.range90[1]));
+  const pos = v => ((v - lo) / (hi - lo) * 100).toFixed(1) + '%';
+  const rows = p.horizons.map(h => `
+    <h3>${h.h}거래일 뒤 (${esc(h.target_date)}) · 중앙값 ${num(h.q50, 0)} ${pct(h.q50_pct)}</h3>
+    <div class="bar"><i style="left:${pos(h.range90[0])};width:calc(${pos(h.range90[1])} - ${pos(h.range90[0])})"></i><b style="left:${pos(h.q50)}"></b><u style="left:${pos(p.base_close)}" title="어제 종가"></u></div>
+    <div class="small">90% 구간 ${num(h.range90[0], 0)} ~ ${num(h.range90[1], 0)}</div>`).join('');
+  return `<h2>오늘 예측 범위 <span class="tag">${esc(p.index)}</span></h2><p>${esc(p.summary)}</p>${rows}
+    <p class="small" style="margin-top:12px">검은 선 = 어제 종가 ${num(p.base_close)} · 파란 선 = 중앙값 · 연한 띠 = 90% 구간 (10번 중 9번은 이 안)<br>
+    모델: ${esc(p.model)}${record ? ` · 지난 ${record.n}일 중 90% 구간 안에 든 비율 ${num(record.in90_pct, 1)}%` : ''}</p>`;
+}
+
+function render(r) {
+  const idx = Object.fromEntries((r.sources || []).map((s, i) => [s.doc_id, i + 1]));
+  const refs = ids => (ids || []).filter(d => idx[d]).map(d => `<span class="n">[${idx[d]}]</span>`).join('');
+  const table = (head, rows) => rows.length ? `<table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(c => `<tr>${c.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</table>` : '';
+  $('asof').textContent = `리포트 날짜 ${r.as_of} · ${r.base_date} 장 마감까지의 자료`;
+  const chk = r.check || {};
+  $('app').innerHTML = `
+    <section class="card wide"><h2>오늘 한 줄 <span class="tag ${chk.passed ? '' : 'bad'}">${chk.passed ? '점검 통과' : '점검 미통과'}</span></h2><div class="one">${esc(r.one_line)}</div></section>
+    <section class="card wide">${predictionCard(r.prediction, r.evidence?.record)}</section>
+    <section class="card"><h2>어제 한국 시장</h2>
+      ${table(['지수', '종가', '등락'], (r.korea || []).map(k => [esc(k.name), num(k.close), pct(k.change_pct)]))}
+      ${table(['누가 (KOSPI)', '어제 순매수(억)', '5일 합(억)'], (r.flows || []).filter(f => f.market === 'KOSPI').map(f => [esc(f.who), num(f.net_eok, 0), num(f.net_5d_eok, 0)]))}
+      <p>${esc(r.yesterday?.text)}${refs(r.yesterday?.sources)}</p></section>
+    <section class="card"><h2>간밤 미국·글로벌</h2>
+      ${table(['이름', '종가', '등락'], (r.overnight || []).map(k => [esc(k.name), num(k.close), pct(k.change_pct)]))}
+      <p>${esc(r.us_impact?.text)}${refs(r.us_impact?.sources)}</p></section>
+    <section class="card wide"><h2>오늘 볼 것</h2>${(r.factors || []).map(f => `<h3>${esc(f.title)}${refs(f.sources)}</h3><p>${esc(f.explanation)}</p>`).join('')}</section>
+    <section class="card"><h2>눈여겨볼 업종</h2>${(r.sectors || []).map(s => `<h3>${esc(s.name)}${refs(s.sources)}</h3><p>${esc(s.view)}</p>`).join('')}</section>
+    <section class="card"><h2>조심할 점</h2>${(r.risks || []).map(x => `<p style="margin-bottom:8px">· ${esc(x)}</p>`).join('')}</section>
+    <section class="card wide"><h2>근거 문서</h2><ol>${(r.sources || []).map(s => `<li>${esc(s.title)} <span class="small">${esc(s.broker || '')} · ${esc(s.published_at || '')}</span></li>`).join('')}</ol>
+      <p class="small" style="margin-top:10px">${(r.evidence?.checks || []).map(c => `${c.ok ? '✓' : '✗'} ${esc(c.name)} (${esc(c.detail)})`).join(' · ')}</p></section>`;
+}
+
+async function load() {
+  const day = $('day').value;
+  if (!day) return;
+  history.replaceState(null, '', `?as_of=${day}${API === 'http://127.0.0.1:8000' ? '' : '&api=' + encodeURIComponent(API)}`);
+  $('app').innerHTML = '<div class="card msg">리포트를 불러오는 중입니다. 처음 만드는 날짜는 1분쯤 걸립니다.</div>';
+  try {
+    const res = await fetch(`${API}/report?as_of=${day}`);
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.detail || `서버 오류 ${res.status}`);
+    render(body);
+  } catch (e) {
+    const hint = e instanceof TypeError ? `서버(${API})에 닿지 못했습니다. 서버가 켜져 있는지 확인해 주세요.` : e.message;
+    $('app').innerHTML = `<div class="card msg">리포트를 보여 줄 수 없습니다.<br>${esc(hint)}</div>`;
+  }
+}
+$('go').onclick = load;
+$('day').value = new URLSearchParams(location.search).get('as_of') || '2026-12-01';
+load();
+</script>
+</body>
+</html>
