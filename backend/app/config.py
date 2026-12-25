@@ -10,7 +10,7 @@ DATABASE_URL: str = os.getenv("DATABASE_URL", "")
 DATA_DIR: Path = Path(os.getenv("DATA_DIR", "")).expanduser()
 ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
 # 리포트 API 를 불러도 되는 화면 주소들 (쉼표로 구분). 비밀값 아님
-FRONTEND_ORIGINS: list[str] = [o.strip() for o in os.getenv("FRONTEND_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
+FRONTEND_ORIGINS: list[str] = [o.strip() for o in (os.getenv("FRONTEND_ORIGINS") or "http://localhost:3000").split(",") if o.strip()]
 
 
 def require(name: str, value: object) -> None:
