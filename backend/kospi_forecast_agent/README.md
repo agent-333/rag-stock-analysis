@@ -31,7 +31,7 @@ pip install -r kospi_forecast_agent/requirements-extra.txt   # (선택) Chronos�
 | | `python dart_industry.py` → `python dart_valuation.py --start 20160101 --end 20261211` | `raw/dart/`, `processed/valuation_daily.csv` |
 | | `python macro_collect.py` | `raw/macro_extra/` (원자재·환율·물가·고용, 키 필요 없음) |
 | | 정보데이터시스템 JSON, 4팀 미국 자료는 드라이브에서 복사 | `raw/krx_web/`, `raw/4팀_미국데이터*/` |
-| 2 하루 단위 표 | `python eda_krx7.py` | `processed/kospi_daily_2016_2026.csv` |
+| 2 하루 단위 표 | `python eda_krx7.py --table-only` (원본이 늘었으면 `--rebuild` 추가) | `processed/kospi_daily_2016_2026.csv` (KOSPI 하루 단위 표) |
 | | `python us_market.py` | `processed/nasdaq_daily_2016_2026.csv` |
 | | `python analysis/panel.py` | `processed/` 의 정제 패널 (`stock_daily.parquet` 등) |
 | 3 입력 변수 | `python index_correlation.py` → `python index_prediction_inputs.py` → `python index_long_inputs.py` | `processed/index_corr/` |
@@ -43,6 +43,7 @@ pip install -r kospi_forecast_agent/requirements-extra.txt   # (선택) Chronos�
 - 4단계 `valid` 는 LightGBM 과 견줄 후보 모델(기준선 포함)을 모두 돌려서 오래 걸립니다 (`--jobs` 로 동시에 돌릴 수를 정합니다). 빠르게 확인만 하려면 `--mode smoke`.
 - CSV 에 쓰는 LightGBM (규제 강화) · 입력 기간 120일 · 입력 조합 `stable` 은 `select` 가 고른 설정입니다 (`outputs_h25/selected.json`).
 - 모든 입력은 기준일 장 마감까지 알 수 있는 값만 씁니다. 미국 자료는 '기준일보다 앞선 미국 날짜'의 값만 붙입니다.
+- `--table-only` 를 빼면 `eda_krx7.py` 가 KRX 원본 7종 EDA 페이지(`docs/eda/krx_eda.html`)도 만듭니다. 페이지 틀은 `backend/eda_krx7_template.html` 입니다.
 
 ## 3. 결과 CSV (리포트팀 약속 양식)
 
