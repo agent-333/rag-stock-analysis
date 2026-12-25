@@ -206,12 +206,13 @@ function render(r, c) {
       <p class="small" style="margin-top:6px">자료 마감: ${Object.entries(r.cutoff || {}).map(([a, b]) => `${esc(a)} = ${esc(b)}`).join(' · ')}</p>`],
   ];
   const panels = made ? all : [all[2], ['어제 자금 흐름', flowTable || '<p>이 날짜의 자금 흐름 값이 없습니다.</p>']];
-  $('asof').textContent = `리포트 날짜 ${r.as_of} · ${r.base_date} 장 마감까지의 자료${r._saved ? ' · 저장본' : made ? '' : ' · 숫자만'}`;
+  $('asof').textContent = `리포트 날짜 ${r.as_of} · ${r.base_date} 장 마감까지의 자료${!made ? ' · 숫자만' : r._saved ? ' · 저장본' : ''}`;
   $('app').innerHTML = `
     <div class="col">
       <section class="card">
         ${k ? `<div class="small" style="font-weight:700;color:var(--sub)">코스피 · ${md(k.date)} 종가</div><div class="price">${num(k.close)}<small class="${cls(k.change)}">${signed(k.change)} (${signed(k.change_pct)}%)</small></div>` : ''}
         <div class="one">${made ? `✨ ${esc(r.one_line)} <span class="tag ${chk.passed ? '' : 'bad'}">${chk.passed ? '점검 통과' : '점검 미통과'}</span>`
+          : r._saved ? '이 날짜는 리포트 저장본이 없어 숫자와 그래프만 보여 드립니다.'
           : '아직 리포트를 만들지 않은 날짜라 숫자와 그래프만 보여 드립니다.<button class="make" id="make">리포트 만들기</button><span class="small make">AI 요금이 듭니다 (1개 약 0.2달러, 추정) · 1분쯤 걸립니다</span>'}</div>
         ${fanChart(p, c)}
       </section>
@@ -288,7 +289,7 @@ async function load(make = false) {
     if (my === seq) render(r, c);
   } catch (e) {
     if (my !== seq) return;
-    const hint = e instanceof TypeError ? (API ? `서버(${API})에 닿지 못했고, 이 날짜의 저장본도 없습니다.` : '이 주소에는 저장해 둔 날짜만 있습니다. 위에서 날짜를 골라 주세요.') : e.message;
+    const hint = e instanceof TypeError ? (API ? `서버(${API})에 닿지 못했고, 이 날짜의 저장본도 없습니다.` : '장이 열리지 않은 날이거나 저장해 두지 않은 날짜입니다. 다른 날짜를 골라 주세요.') : e.message;
     $('asof').textContent = '';
     $('app').innerHTML = `<div class="card msg">리포트를 보여 줄 수 없습니다.<br>${esc(hint)}</div>`;
   }
