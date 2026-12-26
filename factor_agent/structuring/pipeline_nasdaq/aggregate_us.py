@@ -356,12 +356,14 @@ def export_outputs_us(
         paths.update(
             _export_table_triplet(
                 out_dir,
-                "daily_nasdaq_head_2026",
+                # 기사 채점 구간을 2026년 앞까지 넓혀 돌렸으면(NASDAQ_TIER_B_START) 3년짜리 표이므로 이름을 달리한다
+                "daily_nasdaq_head_2026" if TIER_B_START >= "2026-01-01" else "daily_nasdaq_head_3y_llm",
                 head_2026_rows,
                 {
                     "index": "NASDAQ",
                     "version": SCHEMA_VERSION,
-                    "purpose": "slim_stationary_head_2026_tier_a_and_b_zero_cliff",
+                    "purpose": "slim_stationary_head_2026_tier_a_and_b_zero_cliff" if TIER_B_START >= "2026-01-01"
+                    else "slim_stationary_head_3y_tier_a_and_b_llm",
                 },
             )
         )

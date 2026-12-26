@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
-from ._paths import FACTOR_AGENT_ROOT, US_DATA_DIR, US_ADDON_DIR, OUTPUTS_DIR
+from ._paths import FACTOR_AGENT_ROOT, DRIVE_DIR, US_DATA_DIR, US_ADDON_DIR, OUTPUTS_DIR
 from zoneinfo import ZoneInfo
 
 _STRUCTURING = Path(__file__).resolve().parent.parent
 US_DATA_ROOT = US_DATA_DIR
 ADDON_CACHE_DIR = US_ADDON_DIR
+# 2023-12-10~2025-12-31 미국 시황 기사 (공유 드라이브, 12/21 수집)
+TAVILY_HIST_PATH = DRIVE_DIR / "Tavily 미국 시황 기사 (2023.12.10~2025.12.31)" / "results.jsonl"
 SCHEMA_PATH = _STRUCTURING / "schema" / "nasdaq_unstructured_v1.json"
 PROMPT_PATH = _STRUCTURING / "schema" / "prompt_nasdaq_v1.md"
 DEFAULT_OUT_DIR = OUTPUTS_DIR / "nasdaq_v1_1"
@@ -23,7 +26,8 @@ CUTOFF_MINUTE_ET = 0
 # Coverage tier boundaries (verified against Drive + local data)
 TIER_A_START = "2023-12-10"
 TIER_A_END = "2026-12-09"
-TIER_B_START = "2026-01-02"
+# 기사 AI 채점 구간의 시작. 과거 기사(2023-12~2025)까지 채점하려면 환경변수 NASDAQ_TIER_B_START=2023-12-11
+TIER_B_START = os.environ.get("NASDAQ_TIER_B_START", "2026-01-02")
 TIER_B_END = "2026-12-09"
 TIER_C_START = "2026-01-02"
 TIER_C_END = "2026-09-30"
