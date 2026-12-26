@@ -144,8 +144,12 @@ def _read_prelim(rcept_dt: str, rcept_no: str) -> dict:
     m = re.search(r"당기실적\s+(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})", t)
     if m:
         rec["period_start"], rec["period_end"] = m.groups()
+    else:   # 2025-09 까지의 옛 양식: 머리글 표기나 접수일로 기간을 정한다
+        pe = prelim.old_period(t, rcept_dt)
+        if pe:
+            rec["period_start"], rec["period_end"], rec["period_basis"] = pe
     try:
-        v = prelim.parse_text(t)
+        v = prelim.parse_text(t, rcept_dt)
         rec.update({k: v.get(k) for k in _VALUE_KEYS})
     except ValueError as ex:
         rec["parse_error"] = f"{type(ex).__name__}: {ex}"

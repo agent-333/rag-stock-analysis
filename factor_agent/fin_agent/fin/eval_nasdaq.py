@@ -12,6 +12,7 @@ import argparse
 import bisect
 import functools
 import json
+import os
 import math
 import zipfile
 from datetime import date, timedelta
@@ -30,8 +31,9 @@ UNIVERSE_PATH = DATA_ROOT / "universe" / "us_tickers.json"
 COMPANYFACTS_ZIP = DATA_ROOT / "sec_edgar" / "data" / "bulk" / "companyfacts.zip"
 YF_IXIC_PATH = DATA_ROOT / "yfinance" / "data" / "market" / "_IXIC.json"
 YF_STOCKS_DIR = DATA_ROOT / "yfinance" / "data" / "stocks"
-NASDAQ_UNSTRUCT_PATH = OUTPUTS_DIR / "nasdaq_full_3y_v11" / "daily_nasdaq_unstructured.json"
-NASDAQ_HEAD_PATH = OUTPUTS_DIR / "nasdaq_full_3y_v11" / "daily_nasdaq_head_2026.json"
+# 기대치 축의 재료(기사 AI 점수). 3년치 표(nasdaq_full_3y_v12)를 쓰려면 환경변수 FIN_NASDAQ_UNSTRUCT / FIN_NASDAQ_HEAD 로 파일을 지정
+NASDAQ_UNSTRUCT_PATH = Path(os.environ.get("FIN_NASDAQ_UNSTRUCT") or OUTPUTS_DIR / "nasdaq_full_3y_v11" / "daily_nasdaq_unstructured.json")
+NASDAQ_HEAD_PATH = Path(os.environ.get("FIN_NASDAQ_HEAD") or OUTPUTS_DIR / "nasdaq_full_3y_v11" / "daily_nasdaq_head_2026.json")
 CACHE_DIR = OUTPUTS_DIR / "fin_v1" / "nasdaq_cache"
 SEC_PARQUET = CACHE_DIR / "nasdaq_sec_quarterly.parquet"
 PRICE_PARQUET = CACHE_DIR / "nasdaq_prices_monthly.parquet"

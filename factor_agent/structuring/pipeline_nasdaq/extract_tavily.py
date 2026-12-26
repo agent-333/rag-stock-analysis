@@ -27,6 +27,7 @@ from .config import (
     ADDON_CACHE_DIR,
     TAVILY_DAILY_CAP_K,
     TAVILY_EXCLUDED_DOMAINS,
+    TAVILY_HIST_PATH,
     TAVILY_INCLUDED_QUERIES,
     TAVILY_MAX_LLM_CHARS,
     TAVILY_MIN_CLEAN_CHARS,
@@ -192,6 +193,9 @@ def prepare_tavily_docs(
             tavily_paths.append(p1)
         if p2.exists():
             tavily_paths.append(p2)
+        # 채점 구간이 2026년 앞까지 넓어졌을 때만 과거 기사 파일을 더한다 (기본 동작은 그대로)
+        if TIER_B_START < "2026-01-01" and TAVILY_HIST_PATH.exists():
+            tavily_paths.insert(0, TAVILY_HIST_PATH)
 
     target_set = set(target_dates)
     active_b_dates = {d for d in target_dates if TIER_B_START <= d <= TIER_B_END}
@@ -208,7 +212,7 @@ def prepare_tavily_docs(
     seen_urls: set[str] = set()
 
     for fp in tavily_paths:
-        for raw_ln in fp.read_text(encoding="utf-8", errors="replace").splitlines():
+        for raw_ln in fp.read_text(encoding="utf-8", errors="replace").split("\n"):
             if not raw_ln.strip():
                 continue
             obj = json.loads(raw_ln)
