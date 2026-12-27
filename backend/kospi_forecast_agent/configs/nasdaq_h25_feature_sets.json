@@ -1,0 +1,70 @@
+{
+ "sets": {
+  "t0": [
+   "nasdaq_ret"
+  ],
+  "base7": [
+   "nasdaq_ret",
+   "rut_ret",
+   "vix_chg",
+   "dgs10_chg",
+   "baa_chg",
+   "dxy_ret",
+   "gold_ret"
+  ],
+  "stable": [
+   "nasdaq_ret",
+   "t10yie",
+   "e04",
+   "baa10y",
+   "e22",
+   "dgs2_chg",
+   "range",
+   "e02",
+   "e01",
+   "vol5",
+   "e18"
+  ]
+ },
+ "labels": {
+  "t0": "변수 없음 (지수 수익률만)",
+  "base7": "예전 NASDAQ 실험의 7개",
+  "stable": "안정성 선별 (전체 후보에서)"
+ },
+ "selected_return": [
+  "t10yie",
+  "e04",
+  "baa10y",
+  "e22",
+  "dgs2_chg"
+ ],
+ "selected_vol": [
+  "range",
+  "e02",
+  "e01",
+  "vol5",
+  "e18"
+ ],
+ "selection_rows": [
+  "2017-03-03",
+  "2024-06-25",
+  1840
+ ],
+ "folds": {
+  "valid": [
+   "2024-08-22",
+   "2025-08-21",
+   250
+  ],
+  "test": [
+   "2025-09-29",
+   "2026-09-25",
+   250
+  ]
+ },
+ "data": [
+  "2017-03-03",
+  "2026-12-09",
+  2457
+ ]
+}
