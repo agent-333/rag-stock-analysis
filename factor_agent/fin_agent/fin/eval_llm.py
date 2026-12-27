@@ -182,9 +182,15 @@ def invoke_claude_cli(
         "-p",
         "--model",
         model,
+        "--effort",
+        "medium",
         "--system-prompt",
         SYSTEM_PROMPT,
         "--no-session-persistence",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--tools",
+        "",
     ]
     last_err = ""
     for attempt in range(max_attempts):
