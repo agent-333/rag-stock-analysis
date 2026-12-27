@@ -2,6 +2,7 @@
 
 KOSPI 지수의 1~25거래일 뒤 값을 분위수(q05·q10·q50·q90·q95)로 예측합니다.
 리포트팀에 넘기는 결과는 `export_forecast.py` 가 만드는 CSV 하나입니다.
+NASDAQ 도 같은 틀로 예측해 같은 양식의 CSV 를 만듭니다 (6번).
 
 ## 1. 준비
 
@@ -74,3 +75,38 @@ pip install -r kospi_forecast_agent/requirements-extra.txt   # (선택) Chronos�
   - LightGBM 은 `src/models/baselines.py` 에 있습니다. 모델 목록(`registry.py`)이 다른 비교 모델 파일도 함께 불러오므로 같이 둡니다.
 - `tests/`: 미래 정보가 섞이지 않는지 등을 확인하는 시험 (`python -m pytest tests`)
 - 변동성(`garch_vol`)·국면 확률(`p_high`)은 `backend/analysis/features.py`, `relations.py` 가 계산합니다.
+
+## 6. NASDAQ 예측 (KOSPI 와 같은 틀)
+
+NASDAQ 종합지수를 같은 방법(1~25거래일 뒤 분위수, 같은 모델·재학습 주기·구간 보정·평가 구간)으로 예측하고,
+KOSPI 와 **같은 양식**의 CSV 를 `DATA_DIR/예측/nasdaq_forecast.csv` 로 내보냅니다.
+
+**필요한 자료** (`DATA_DIR/processed/`, 드라이브에 있습니다. 직접 만들려면 2번 표의 2·3단계)
+
+| 파일 | 쓰임 |
+|---|---|
+| `nasdaq_daily_2016_2026.csv` | NASDAQ 종가와 미국 시장 변수 (`us_market.py`) |
+| `kospi_daily_2016_2026.csv` | 같은 날 낮에 끝난 KOSPI 의 수익률 (`eda_krx7.py`) |
+| `eda_deep/candidates_daily.csv` | deep EDA 변수 27개 (`eda_deep.py`). 입력 후보로만 쓰입니다 |
+
+**실행 순서** (`backend/kospi_forecast_agent` 폴더에서)
+
+| 순서 | 명령 | 만드는 것 |
+|---|---|---|
+| 1 설정 | `python nasdaq_config.py` | `configs/experiment_nasdaq_h25.yaml`, `configs/nasdaq_h25_feature_sets.json`, `DATA_DIR/processed/nasdaq_fc/kr_sameday.csv` |
+| 2 예측 | `python nasdaq_run.py run --only naive lgbm_reg` | `outputs_nasdaq_h25/full/raw/` |
+| 3 채점·선정 | `python nasdaq_run.py score` | `outputs_nasdaq_h25/full/` 의 `board.csv`, `selected.json`, `predictions.parquet` |
+| 4 결과 CSV | `python nasdaq_export.py` | `DATA_DIR/예측/nasdaq_forecast.csv` |
+
+- 2단계의 `--only naive lgbm_reg` 는 CSV 에 필요한 것만 돌립니다 (기준선 + LightGBM 규제 강화, 몇 분). Chronos·TimesFM 은 필요 없습니다.
+  `--only` 를 빼면 견줄 모델까지 52개를 모두 돌립니다 (VAR, Ridge, LightGBM, iTransformer, MTGNN, 설치돼 있으면 Chronos-3·TimesFM).
+- 내보내는 설정은 3단계가 고릅니다: LightGBM (규제 강화) 안에서 **검증 구간** MAPE 가 가장 낮은 것. 지금은 입력 기간 120일 · 입력 조합 `base7`
+  (NASDAQ·러셀 2000 수익률, VIX 변화율, 10년 금리 변화, Baa 스프레드 변화, 달러 인덱스·금 수익률)입니다.
+- 구간: 검증 250거래일(2024-08-22 ~ 2025-08-21) → 평가 250거래일(2025-09-29 ~ 2026-09-25, 정답이 2026-10-31 까지) → 평가 뒤(자료의 끝까지).
+  입력 조합은 검증 구간보다 앞선 자료만으로 정합니다.
+- KOSPI CSV 와 다른 점은 날짜뿐입니다. `base_date` 는 **미국 거래일**(그날 미국 장 마감까지의 자료), `target_date` 는 미국 거래일 달력으로 셉니다.
+  자료가 끝난 뒤의 미국 휴장일은 `nasdaq_export.py` 의 `US_HOLIDAYS` 에 적습니다. 기준일은 2025-09-29 ~ 2026-12-09 입니다 (미국 자료가 12-09 까지).
+- 미래 정보 차단: 미국 변수는 기준일 장 마감 값, deep EDA 변수는 그날 한국 시각 09:00 이전 값, KOSPI 수익률은 같은 날짜의 한국 장 마감 값
+  (같은 날짜 미국 장이 열리기 전)만 씁니다.
+- 성적 (평가 250거래일, D+1~D+25 MAPE): 내보낸 설정 2.98%, 랜덤워크 2.79%. 돌린 52개 설정 가운데 랜덤워크를 뚜렷하게 이긴 것은 없습니다.
+  가운데 예측값보다 **범위**(90% 구간이 실제 값의 89%를 담음)를 쓰는 용도로 보는 것이 맞습니다.
