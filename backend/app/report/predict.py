@@ -5,11 +5,12 @@
   - base_date 장 마감까지의 자료로 낸 h거래일 뒤 예측 (q는 지수 포인트 분위수, 빈칸 허용)
   - garch_vol: 다음 날 예상 변동성(연율 %), p_high: 고변동성 국면 확률(0~1)
   base_date 장 마감 기준이라 그날 밤 미국 장은 들어 있지 않습니다.
+  nasdaq_forecast.csv 의 날짜는 미국 거래일이고, base_date 미국 장 마감까지의 자료로 낸 값입니다.
 파일이나 그날 행이 없으면 '직전 방향 유지' 기준선으로 대신합니다.
 """
 import csv
 import math
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from app.config import DATA_DIR
@@ -40,17 +41,20 @@ def summary_text(p: dict) -> str:
     """예측 칸 문장 (숫자는 코드가 넣음, LLM 안 거침)."""
     if not p["horizons"] or p["horizons"][0]["h"] != 1:
         return "예측 모델 결과가 없어 '어제 방향이 이어진다'는 단순 기준선만 참고로 표시합니다."
-    h1 = p["horizons"][0]
+    h1, us = p["horizons"][0], p["index"] == "NASDAQ"
     word = "높음" if p["direction"] == "up" else "낮음"  # 0.00%처럼 반올림돼도 방향과 같은 말
-    t = h1["target_date"][5:].replace("-", "/")
-    s = f"오늘({t}) {p['index']} 예측 중앙값 {h1['q50']:,.0f} (어제 종가보다 {abs(h1['q50_pct']):.2f}% {word})."
+    md = lambda d: d[5:].replace("-", "/")
+    t = md(h1["target_date"])
+    when, prev = (f"다음 미국 장({t})", f"{md(p['base_date'])} 종가") if us else (f"오늘({t})", "어제 종가")
+    s = f"{when} {p['index']} 예측 중앙값 {h1['q50']:,.0f} ({prev}보다 {abs(h1['q50_pct']):.2f}% {word})."
     for key, label in (("range80", "80%"), ("range90", "90%")):
         if h1[key]:
             s += f" {label} 구간 {h1[key][0]:,.0f}~{h1[key][1]:,.0f}."
     if p.get("daily_move_pct"):
         s += f" 하루 예상 움직임 ±{p['daily_move_pct']}%"
         s += f", 고변동성 국면 확률 {p['p_high_pct']:.0f}%." if p.get("p_high_pct") is not None else "."
-    return s + " 어제 장 마감 기준 모델이라 간밤 미국 장은 반영되지 않았습니다."
+    return s + (f" {md(p['base_date'])} 미국 장 마감까지의 자료로 낸 값입니다." if us else
+                " 어제 장 마감 기준 모델이라 간밤 미국 장은 반영되지 않았습니다.")
 
 
 def model_forecast(index: str, base_date: date, base_close: float, rows: list[dict]) -> dict:
@@ -66,7 +70,7 @@ def model_forecast(index: str, base_date: date, base_close: float, rows: list[di
     vol, p_high = _num(rows[0].get("garch_vol")), _num(rows[0].get("p_high"))
     h1 = next((h for h in horizons if h["h"] == 1), None)
     p = {"index": index, "model": rows[0]["model"], "base_date": base_date.isoformat(), "base_close": base_close,
-         "made": "기준일 장 마감 후 (간밤 미국 장 미반영)",
+         "made": "기준일 미국 장 마감 후" if index == "NASDAQ" else "기준일 장 마감 후 (간밤 미국 장 미반영)",
          "direction": None if h1 is None else ("up" if h1["q50"] >= base_close else "down"),
          "horizons": horizons,
          "daily_move_pct": round(vol / math.sqrt(252), 1) if vol else None,
@@ -103,3 +107,18 @@ def predict(base_date: date, index: str = "KOSPI") -> dict:
     p = {"index": index, "model": "baseline-persistence", "base_date": base_date.isoformat(),
          "direction": direction, "horizons": []}
     return {**p, "summary": summary_text(p)}
+
+
+def last_us_close(report_date: date) -> tuple[date, float] | None:
+    """리포트 날짜 아침 전에 끝난 마지막 미국 장의 (날짜, NASDAQ 종가)."""
+    key = INDICES["NASDAQ"]
+    vals = latest_values([key], report_date - timedelta(days=1), 1, available_by=report_date)[key]
+    return vals[0] if vals else None
+
+
+def predict_us(us: tuple[date, float] | None) -> dict | None:
+    """다음에 열릴 미국 장의 NASDAQ 예측 (us = last_us_close). 결과 파일에 그날 행이 없으면 None (기준선으로 대신하지 않음)."""
+    rows = forecast_rows(us[0], "NASDAQ") if us else []
+    if not any(int(r["h"]) == 1 and _num(r["q50"]) is not None for r in rows):
+        return None
+    return model_forecast("NASDAQ", us[0], us[1], rows)

@@ -12,7 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import ANTHROPIC_API_KEY, DATABASE_URL, FRONTEND_ORIGINS, require
 from app.report.charts import build_charts
 from app.report.graph import generate_report
-from app.report.predict import predict, track_record
+from app.report.predict import last_us_close, predict, predict_us, track_record
+from app.report.scores import daily_scores
 from app.report.snapshot import build_snapshot, has_close
 from app.report.store import load_report, save_report
 
@@ -63,6 +64,12 @@ def _numbers_only(as_of: date) -> dict:
             "prediction": predict(base, "KOSPI"), "evidence": {"record": track_record(base)}}
 
 
+def extras(as_of: date) -> dict:
+    """저장된 리포트에도 붙이는 칸: 다음 미국 장 NASDAQ 예측과 AI 점수. 자료가 없는 날은 None. Claude 요금 없음."""
+    us = last_us_close(as_of)
+    return {"prediction_us": predict_us(us), "scores": daily_scores(as_of, us and us[0])}
+
+
 def check_date(as_of: date) -> None:
     """그 날짜 아침 리포트를 만들 수 있는지 봅니다. 안 되면 이유를 담은 HTTPException (app.daily 도 같이 씀)."""
     today = _today()
@@ -93,9 +100,9 @@ def report(as_of: date = Query(description="리포트 날짜 YYYY-MM-DD. 그날 
     """그날 아침 장 시작 전 전망 리포트 JSON (처음 요청은 1분 안팎 걸림)."""
     check_date(as_of)
     if not make:
-        return load_report(as_of) or _numbers_only(as_of)
+        return {**(load_report(as_of) or _numbers_only(as_of)), **extras(as_of)}
     try:
-        return _cached_report(as_of)
+        return {**_cached_report(as_of), **extras(as_of)}
     except (RuntimeError, anthropic.APIError) as e:
         raise HTTPException(502, f"리포트 생성에 실패했습니다 ({type(e).__name__}). 잠시 뒤 다시 시도해 주세요.") from e
 

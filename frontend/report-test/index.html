@@ -93,7 +93,7 @@ ol{padding-left:20px;font-size:13.5px;color:var(--sub)}li{margin:4px 0}
   .big ol{columns:2;column-gap:calc(var(--u)*2.4);font-size:calc(var(--u)*1.25);padding-left:calc(var(--u)*2)}.big li{break-inside:avoid;margin:0 0 calc(var(--u)*.6)}.big li .small{font-size:calc(var(--u)*1)}
 }
 /* PDF 저장 = 브라우저 인쇄 (A4). 버튼과 탭은 빼고 탭 안의 내용을 모두 펼칩니다. 카드·그래프·문단은 쪽 사이에서 잘리지 않고, 제목은 다음 내용과 붙어 다닙니다 */
-@page{size:A4;margin:12mm}
+@page{size:A4;margin:9mm 12mm}
 @media print{#day,#go,#pdf,#mode,#menu,#saved,.make,.tabs,#tip,.hov{display:none!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body{background:#fff;line-height:1.5}header{padding:0 0 8px;min-height:0}.wrap{display:block;max-width:none;margin:10px 0 0;padding:0 1px}
   .col{display:block}.col:first-child{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
@@ -217,6 +217,12 @@ function repRows(r) {
     : `<p>${esc(p.summary || '이 날짜의 예측 값이 없습니다.')}</p>`;
 }
 
+// 다음에 열릴 미국 장의 나스닥 예측 한 줄 (저장본에 없으면 빈칸)
+function usRow(r) {
+  const p = r.prediction_us, h = p?.horizons?.[0];
+  return h?.range90 ? `<div class="rep"><div><b>나스닥 · 다음 미국 장(${md(h.target_date)})</b><span class="tag">참고</span><div class="small">가운데 값 ${num(h.q50, 0)} · ${md(p.base_date)} 종가보다 ${signed(h.q50_pct)}% · 90% 범위</div></div><strong>${num(h.range90[0], 0)}~${num(h.range90[1], 0)}</strong></div>` : '';
+}
+
 // ---------- 크게 보기 ----------
 let BIG = false, last = null, title = '오늘 한눈에';  // title: 날짜를 바꿔도 보던 화면에 머물게 함
 function pages(list) {
@@ -276,8 +282,11 @@ function render(r, c) {
   const one = `<div class="one">${made ? `✨ ${esc(r.one_line)} <span class="tag ${chk.passed ? '' : 'bad'}">${chk.passed ? '점검 통과' : '점검 미통과'}</span>${r.preview ? `<span class="tag must">미리보기</span><div class="small">아침 8시 전에 만든 미리보기입니다. ${md(r.preview.slice(0, 10))} ${esc(r.preview.slice(11))}까지 모은 자료로 썼습니다.</div>` : ''}`
     : r._saved ? '이 날짜는 리포트 저장본이 없어 숫자와 그래프만 보여 드립니다.'
     : '아직 리포트를 만들지 않은 날짜라 숫자와 그래프만 보여 드립니다.<button class="make" id="make">리포트 만들기</button><span class="small make">AI 요금이 듭니다 (1개 약 0.2달러, 추정) · 1분쯤 걸립니다</span>'}</div>`;
-  const model = `<p class="small" style="margin-top:12px">${p.horizons?.length ? `모델: ${esc(p.model)}` : '이 날짜는 아직 예측 모델 결과가 없습니다.'}</p>`;
-  const panels = made ? all : [all[2], [`${yday(r)} 자금 흐름`, flowTable || '<p>이 날짜의 자금 흐름 값이 없습니다.</p>']];
+  const scores = r.scores && `<p class="small" style="margin-bottom:12px">뉴스·증권사 글과 기업 재무를 AI가 읽고 숫자로 바꾼 값입니다. 예측 모델에는 넣지 않은 참고 값입니다.</p>
+    ${table(['무엇을 봤나', '한국', '미국'], r.scores.map(x => [`${esc(x.name)} <span class="small">${esc(x.scale)}</span>`, ...['한국', '미국'].map(m => x[m] == null ? '-' : x.scale.startsWith('0') ? num(x[m], 1) : signed(x[m]))]))}`;
+  const model = `${usRow(r)}<p class="small" style="margin-top:12px">${p.horizons?.length ? `모델: ${esc(p.model)}` : '이 날짜는 아직 예측 모델 결과가 없습니다.'}</p>`;
+  const panels = made ? [...all] : [all[2], [`${yday(r)} 자금 흐름`, flowTable || '<p>이 날짜의 자금 흐름 값이 없습니다.</p>']];
+  if (scores) panels.splice(made ? 3 : 2, 0, ['AI 점수', scores]);
   $('asof').textContent = `리포트 날짜 ${r.as_of} · ${r.base_date} 장 마감까지의 자료${!made ? ' · 숫자만' : r.preview ? ' · 미리보기' : r._saved ? ' · 저장본' : ''}`;
   if (BIG) {
     const say = x => made && x?.text ? `<p>${esc(x.text)}${refs(x.sources)}</p>` : '', boxes = (xs, t, b, c3) => `<div class="duo${c3 ? ' c3' : ''}">${(xs || []).map(x => `<div><h3>${esc(x[t])}${refs(x.sources)}</h3><p>${esc(x[b])}</p></div>`).join('')}</div>`;
@@ -289,6 +298,7 @@ function render(r, c) {
       made && ['오늘 볼 것', boxes(r.factors, 'title', 'explanation')],
       made && ['눈여겨볼 업종', rank + boxes(r.sectors, 'name', 'view', true)],
       ['시장 그래프', all[2][1]],
+      scores && ['AI 점수', scores],
       made && ['조심할 점', `<div class="risk">${(r.risks || []).map(x => `<p>${esc(x)}</p>`).join('')}</div>`],
       made && ['근거 문서', all[4][1]],
     ].filter(Boolean));

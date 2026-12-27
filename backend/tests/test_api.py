@@ -22,6 +22,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(main, "load_report", saved.get)
     monkeypatch.setattr(main, "build_charts", lambda d: {"base_date": d, "charts": []})
     monkeypatch.setattr(main, "save_report", saved.__setitem__)
+    monkeypatch.setattr(main, "extras", lambda d: {"prediction_us": None, "scores": None})
 
 
 client = TestClient(main.app)
@@ -44,7 +45,7 @@ def test_만들지_않기를_고르면_요금_없이_저장본이나_숫자만(m
     assert body["prediction"] == {"base_date": "2026-12-07"}  # 예측도 어제(기준일) 것
     assert not calls and not saved
     saved[date(2026, 12, 8)] = {"one_line": "저장된 리포트"}
-    assert ask() == {"one_line": "저장된 리포트"} and not calls
+    assert ask() == {"one_line": "저장된 리포트", "prediction_us": None, "scores": None} and not calls  # 저장본에도 새 칸을 붙임
 
 
 def test_검수_실패한_리포트는_저장하지_않음():
