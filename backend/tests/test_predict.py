@@ -49,3 +49,13 @@ def test_엑셀_저장_파일도_읽고_조금_낮으면_0퍼센트라도_낮음
     f.write_text("﻿" + CSV.replace("4958,4976,5180", "4958,4976,5221"), encoding="utf-8")  # 맨 앞 BOM
     p = model_forecast("KOSPI", date(2026, 11, 30), 5221.17, forecast_rows(date(2026, 11, 30), "KOSPI", f))
     assert p["direction"] == "down" and "0.00% 낮음" in p["summary"]
+
+
+def test_나스닥은_미국_날짜로_말하고_그날_행이_없으면_비움(monkeypatch, tmp_path):
+    (tmp_path / "예측").mkdir()
+    (tmp_path / "예측" / "nasdaq_forecast.csv").write_text(
+        CSV.splitlines()[0] + "\n2026-12-24,1,2026-12-28,24000,24500,25300,25800,26000,lgbm,20,0.1\n", encoding="utf-8")
+    monkeypatch.setattr(predict_mod, "DATA_DIR", tmp_path)
+    p = predict_mod.predict_us((date(2026, 12, 24), 25187.15))
+    assert "다음 미국 장(12/28)" in p["summary"] and "12/24 종가보다 0.45% 높음" in p["summary"] and "간밤" not in p["summary"] + p["made"]
+    assert predict_mod.predict_us((date(2026, 12, 23), 25000.0)) is None and predict_mod.predict_us(None) is None
